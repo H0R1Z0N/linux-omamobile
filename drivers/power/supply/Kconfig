@@ -818,6 +818,17 @@ config BATTERY_PMI8998_FG
 	  This adds support for battery fuel gauging and state of charge of
 	  battery connected to the fuel gauge.
 
+config CHARGER_QCOM_SMBCHG
+	tristate "Qualcomm Switch-Mode Battery Charger"
+	depends on MFD_SPMI_PMIC || COMPILE_TEST
+	depends on OF
+	depends on EXTCON
+	depends on REGULATOR
+	select QCOM_PMIC_SEC_WRITE
+	help
+	  Say Y to include support for the Switch-Mode Battery Charger block
+	  found in Qualcomm PMICs such as PMI8994.
+
 config CHARGER_BQ2415X
 	tristate "TI BQ2415x battery charger driver"
 	depends on I2C
