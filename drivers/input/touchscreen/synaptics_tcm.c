@@ -191,6 +191,17 @@ struct tcm_ts {
 	/* The report's first used field starts past byte 0 */
 	bool realign_early_ok;
 
+	/*
+	 * Grip suppression: a contact that starts within grip_border of a
+	 * long edge is held back until it moves more than grip_delta.
+	 */
+	u32 grip_border;
+	u32 grip_delta;
+	bool contact[TCM_MAX_OBJECTS];
+	bool gripped[TCM_MAX_OBJECTS];
+	u32 grip_x0[TCM_MAX_OBJECTS];
+	u32 grip_y0[TCM_MAX_OBJECTS];
+
 	/* Message being read; DMA safe. */
 	u8 *rx;
 	u8 *tx;
@@ -560,6 +571,45 @@ static void tcm_parse_touch_report(struct tcm_ts *ts, const u8 *report,
 	}
 }
 
+/*
+ * A hand holding the phone rests on the curved long edges, and the controller
+ * reports it as a finger that doesn't move: held for as long as it rests
+ * there, it turns the next taps into a long press or a second finger. Using
+ * stock's two thresholds, but with the rule applied by the host (stock's
+ * driver only hands the thresholds to the controller's firmware, which on this
+ * one ignores them): a contact that starts within grip_border of the left or
+ * right edge is not reported until it moves more than grip_delta; one that
+ * lifts first is never seen.
+ *
+ * TCM_GRIP_PASS: report it (not gripped, or already past the delta).
+ * TCM_GRIP_HOLD: drop it (still resting in the border).
+ * TCM_GRIP_FREED: the frame it crosses the delta; report it once at the edge
+ * where it started, then at the current position from the next frame on, so a
+ * swipe that began in the shell's edge strip keeps its origin in the strip.
+ */
+enum { TCM_GRIP_PASS, TCM_GRIP_HOLD, TCM_GRIP_FREED };
+
+static int tcm_grip_held(struct tcm_ts *ts, unsigned int i,
+			 const struct tcm_object *o)
+{
+	if (!ts->contact[i]) {
+		ts->contact[i] = true;
+		ts->gripped[i] = ts->grip_border &&
+				 (o->x < ts->grip_border ||
+				  o->x > ts->max_x - min(ts->grip_border, ts->max_x));
+		ts->grip_x0[i] = o->x;
+		ts->grip_y0[i] = o->y;
+	}
+	if (!ts->gripped[i])
+		return TCM_GRIP_PASS;
+	if (abs((int)o->x - (int)ts->grip_x0[i]) > ts->grip_delta ||
+	    abs((int)o->y - (int)ts->grip_y0[i]) > ts->grip_delta) {
+		ts->gripped[i] = false;
+		return TCM_GRIP_FREED;
+	}
+	return TCM_GRIP_HOLD;
+}
+
 static void tcm_report_touch(struct tcm_ts *ts, const u8 *report,
 			     unsigned int size)
 {
@@ -570,6 +620,7 @@ static void tcm_report_touch(struct tcm_ts *ts, const u8 *report,
 
 	for (i = 0; i < ts->max_objects; i++) {
 		struct tcm_object *o = &ts->objs[i];
+		unsigned int x = o->x, y = o->y;
 		int tool;
 
 		switch (o->status) {
@@ -583,12 +634,23 @@ static void tcm_report_touch(struct tcm_ts *ts, const u8 *report,
 			tool = MT_TOOL_PALM;
 			break;
 		default:
+			ts->contact[i] = false;
 			continue;	/* lifted: dropped by INPUT_MT_DROP_UNUSED */
+		}
+
+		switch (tcm_grip_held(ts, i, o)) {
+		case TCM_GRIP_HOLD:
+			continue;	/* resting in the border: dropped as a lift */
+		case TCM_GRIP_FREED:
+			/* First position at the edge, so the swipe keeps its origin */
+			x = ts->grip_x0[i];
+			y = ts->grip_y0[i];
+			break;
 		}
 
 		input_mt_slot(input, i);
 		input_mt_report_slot_state(input, tool, true);
-		touchscreen_report_pos(input, &ts->prop, o->x, o->y, true);
+		touchscreen_report_pos(input, &ts->prop, x, y, true);
 		input_report_abs(input, ABS_MT_PRESSURE, min(o->z ?: 1, 255u));
 		input_report_abs(input, ABS_MT_TOUCH_MAJOR,
 				 max(o->x_width, o->y_width));
@@ -638,6 +700,7 @@ static void tcm_release_work(struct work_struct *work)
 		}
 		input_mt_sync_frame(input);
 		input_sync(input);
+		memset(ts->contact, 0, sizeof(ts->contact));
 		ts->touching = false;
 		if (!ts->lost_lifts++)
 			dev_warn(&ts->spi->dev,
@@ -1039,6 +1102,11 @@ static int tcm_input_init(struct tcm_ts *ts)
 
 	touchscreen_parse_properties(input, true, &ts->prop);
 
+	/* stock's synaptics,grip-*-threshold values; absent: no grip suppression */
+	device_property_read_u32(dev, "syna,grip-border-threshold", &ts->grip_border);
+	ts->grip_delta = ts->grip_border;
+	device_property_read_u32(dev, "syna,grip-delta-threshold", &ts->grip_delta);
+
 	if (!device_property_read_u32(dev, "touchscreen-x-mm", &x_mm) &&
 	    !device_property_read_u32(dev, "touchscreen-y-mm", &y_mm) &&
 	    x_mm && y_mm) {
@@ -1192,6 +1260,12 @@ static int tcm_resume(struct device *dev)
 {
 	struct tcm_ts *ts = dev_get_drvdata(dev);
 	int irq = ts->spi->irq;
+
+	/*
+	 * A lift missed across the sleep must not leave a slot marked, or its
+	 * next contact would skip the grip check as a continuation.
+	 */
+	memset(ts->contact, 0, sizeof(ts->contact));
 
 	if (!READ_ONCE(ts->suspended)) {
 		enable_irq(irq);
