@@ -20,6 +20,7 @@ properties:
           - google,gs201-ufs
           - google,zumapro-ufs
           - samsung,exynos7-ufs
+          - samsung,exynos8890-ufs
           - samsung,exynosautov9-ufs
           - samsung,exynosautov9-ufs-vh
           - samsung,exynosautov920-ufs
