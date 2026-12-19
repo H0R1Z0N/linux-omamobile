@@ -624,6 +624,17 @@ config DRM_PANEL_MOTOROLA_MOT
 	  unknown. The panel has a 540x960 resolution and uses 24 bit RGB per
 	  pixel.
 
+config DRM_PANEL_MOTOROLA_JETER_TIANMA
+	tristate "Motorola Moto G6 Play Tianma 5.7\" DSI panel"
+	depends on OF
+	depends on DRM_MIPI_DSI
+	depends on BACKLIGHT_CLASS_DEVICE
+	help
+	  Say Y here if you want to enable support for the Tianma 5.7 inch
+	  720x1440 DSI video mode panel fitted to some Motorola Moto G6 Play
+	  (jeter) phones. The panel is built around a Novatek touch and
+	  display driver IC.
+
 config DRM_PANEL_NEC_NL8048HL11
 	tristate "NEC NL8048HL11 RGB panel"
 	depends on GPIOLIB && OF && SPI
