@@ -24,14 +24,18 @@ allOf:
 
 properties:
   compatible:
-    enum:
-      - maxim,max17042
-      - maxim,max17047
-      - maxim,max17050
-      - maxim,max17055
-      - maxim,max77705-battery
-      - maxim,max77759-fg
-      - maxim,max77849-battery
+    oneOf:
+      - enum:
+          - maxim,max17042
+          - maxim,max17047
+          - maxim,max17050
+          - maxim,max17055
+          - maxim,max77705-battery
+          - maxim,max77759-fg
+          - maxim,max77849-battery
+      - items:
+          - const: maxim,max77854-battery
+          - const: maxim,max77849-battery
 
   reg:
     maxItems: 1
