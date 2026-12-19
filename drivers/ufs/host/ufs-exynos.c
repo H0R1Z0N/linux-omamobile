@@ -887,12 +887,46 @@ static void exynos_ufs_establish_connt(struct exynos_ufs *ufs)
 	ufshcd_dme_set(hba, UIC_ARG_MIB(T_CONNECTIONSTATE), CPORT_CONNECTED);
 }
 
+/* Exynos7420/8890 secure monitor: FMP/SMU set up through EL3, legacy IDs */
+#define SMC_CMD_LEGACY_FMP	0xc2001810
+#define SMC_CMD_LEGACY_SMU	0xc2001820
+#define LEGACY_FMP_SECURITY	0x8
+#define LEGACY_FMP_DESC_OFF	0x0
+#define LEGACY_SMU_INIT		0x0
+#define LEGACY_SMU_OFF		0x0
+
+static void exynos_ufs_legacy_smc_smu(struct exynos_ufs *ufs)
+{
+	struct platform_device *pdev = to_platform_device(ufs->hba->dev);
+	struct resource *res;
+	struct arm_smccc_res smc;
+
+	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "ufsp");
+	if (!res)
+		return;
+
+	arm_smccc_smc(SMC_CMD_LEGACY_FMP, LEGACY_FMP_SECURITY, res->start,
+		      LEGACY_FMP_DESC_OFF, 0, 0, 0, 0, &smc);
+	if (smc.a0)
+		dev_warn(ufs->hba->dev, "FMP security smc failed: %ld\n", smc.a0);
+
+	arm_smccc_smc(SMC_CMD_LEGACY_SMU, LEGACY_SMU_INIT, LEGACY_SMU_OFF, 0,
+		      0, 0, 0, 0, &smc);
+	if (smc.a0)
+		dev_warn(ufs->hba->dev, "SMU init smc failed: %ld\n", smc.a0);
+}
+
 static void exynos_ufs_config_smu(struct exynos_ufs *ufs)
 {
 	u32 reg, val;
 
 	if (ufs->opts & EXYNOS_UFS_OPT_UFSPR_SECURE)
 		return;
+
+	if (ufs->opts & EXYNOS_UFS_OPT_LEGACY_SMC_SMU) {
+		exynos_ufs_legacy_smc_smu(ufs);
+		return;
+	}
 
 	exynos_ufs_disable_auto_ctrl_hcc_save(ufs, &val);
 
@@ -2621,6 +2655,102 @@ static const struct exynos_ufs_drv_data exynosautov920_ufs_drvs = {
 	.pre_pwr_change         = exynosautov920_ufs_pre_pwr_change,
 };
 
+/*
+ * Exynos8890: same UFS 2.0 IP generation as Exynos7, different tuning. The
+ * values below are the UniPro/PCS entries of the vendor phy-init and
+ * calib-of-hs-rate-b tables (the PMA entries live in the PHY driver).
+ */
+static struct exynos_ufs_uic_attr exynos8890_uic_attr = {
+	.tx_trailingclks		= 0x10,
+	.tx_dif_p_nsec			= 3000000,	/* unit: ns */
+	.tx_dif_n_nsec			= 1000000,	/* unit: ns */
+	.tx_high_z_cnt_nsec		= 20000,	/* unit: ns */
+	.tx_base_unit_nsec		= 100000,	/* unit: ns */
+	.tx_gran_unit_nsec		= 4000,		/* unit: ns */
+	.tx_sleep_cnt			= 1000,		/* unit: ns */
+	.tx_min_activatetime		= 0xa,
+	.rx_filler_enable		= 0x2,
+	.rx_dif_p_nsec			= 1000000,	/* unit: ns */
+	.rx_hibern8_wait_nsec		= 4000000,	/* unit: ns */
+	.rx_base_unit_nsec		= 100000,	/* unit: ns */
+	.rx_gran_unit_nsec		= 4000,		/* unit: ns */
+	.rx_sleep_cnt			= 1280,		/* unit: ns */
+	.rx_stall_cnt			= 320,		/* unit: ns */
+	.rx_hs_g1_sync_len_cap		= SYNC_LEN_COARSE(0xf),
+	.rx_hs_g2_sync_len_cap		= SYNC_LEN_COARSE(0xf),
+	.rx_hs_g3_sync_len_cap		= SYNC_LEN_COARSE(0xf),
+	.rx_hs_g1_prep_sync_len_cap	= PREP_LEN(0xf),
+	.rx_hs_g2_prep_sync_len_cap	= PREP_LEN(0xf),
+	.rx_hs_g3_prep_sync_len_cap	= PREP_LEN(0xf),
+	.pa_dbg_clk_period_off		= PA_DBG_CLK_PERIOD,
+	.pa_dbg_opt_suite1_val		= 0x2e030103,
+	.pa_dbg_opt_suite1_off		= PA_DBG_OPTION_SUITE,
+};
+
+static int exynos8890_ufs_pre_link(struct exynos_ufs *ufs)
+{
+	struct ufs_hba *hba = ufs->hba;
+	int i;
+
+	ufshcd_dme_set(hba, UIC_ARG_MIB(PA_LOCAL_TX_LCC_ENABLE), 0x0);
+
+	exynos_ufs_enable_ov_tm(hba);
+	ufshcd_dme_set(hba, UIC_ARG_MIB(0x401), 0x09);
+	for_each_ufs_tx_lane(ufs, i)
+		ufshcd_dme_set(hba, UIC_ARG_MIB_SEL(0x27a, i), 0x10);
+	for_each_ufs_rx_lane(ufs, i) {
+		ufshcd_dme_set(hba, UIC_ARG_MIB_SEL(0x30e, i), 0x01);
+		ufshcd_dme_set(hba, UIC_ARG_MIB_SEL(0x31f, i), 0x04);
+		ufshcd_dme_set(hba, UIC_ARG_MIB_SEL(0x32c, i), 0x00);
+	}
+	exynos_ufs_disable_ov_tm(hba);
+
+	return 0;
+}
+
+static int exynos8890_ufs_post_link(struct exynos_ufs *ufs)
+{
+	struct ufs_hba *hba = ufs->hba;
+
+	/* vendor post-phy-init table */
+	exynos_ufs_enable_dbg_mode(hba);
+	ufshcd_dme_set(hba, UIC_ARG_MIB(PA_SAVECONFIGTIME), 0x7d0);
+	exynos_ufs_disable_dbg_mode(hba);
+
+	return 0;
+}
+
+static int exynos8890_ufs_pre_pwr_change(struct exynos_ufs *ufs,
+					 struct ufs_pa_layer_attr *pwr)
+{
+	/* vendor calib-of-hs-rate-a/b: PCS 0x41a = 1 for HS-G3 */
+	if (pwr->pwr_rx == FAST_MODE || pwr->pwr_rx == FASTAUTO_MODE)
+		ufshcd_dme_set(ufs->hba, UIC_ARG_MIB(0x41a),
+			       max(pwr->gear_rx, pwr->gear_tx) >= UFS_HS_G3);
+
+	return 0;
+}
+
+static const struct exynos_ufs_drv_data exynos8890_ufs_drvs = {
+	.uic_attr		= &exynos8890_uic_attr,
+	.quirks			= UFSHCD_QUIRK_PRDT_BYTE_GRAN |
+				  UFSHCI_QUIRK_BROKEN_REQ_LIST_CLR |
+				  UFSHCI_QUIRK_BROKEN_HCE |
+				  UFSHCI_QUIRK_SKIP_RESET_INTR_AGGR |
+				  UFSHCD_QUIRK_BROKEN_OCS_FATAL_ERROR |
+				  UFSHCI_QUIRK_SKIP_MANUAL_WB_FLUSH_CTRL |
+				  UFSHCD_QUIRK_SKIP_DEF_UNIPRO_TIMEOUT_SETTING,
+	.opts			= EXYNOS_UFS_OPT_HAS_APB_CLK_CTRL |
+				  EXYNOS_UFS_OPT_BROKEN_AUTO_CLK_CTRL |
+				  EXYNOS_UFS_OPT_BROKEN_RX_SEL_IDX |
+				  EXYNOS_UFS_OPT_SKIP_CONNECTION_ESTAB |
+				  EXYNOS_UFS_OPT_USE_SW_HIBERN8_TIMER |
+				  EXYNOS_UFS_OPT_LEGACY_SMC_SMU,
+	.pre_link		= exynos8890_ufs_pre_link,
+	.post_link		= exynos8890_ufs_post_link,
+	.pre_pwr_change		= exynos8890_ufs_pre_pwr_change,
+};
+
 static const struct of_device_id exynos_ufs_of_match[] = {
 	{ .compatible = "google,gs101-ufs",
 	  .data	      = &gs101_ufs_drvs },
@@ -2632,6 +2762,8 @@ static const struct of_device_id exynos_ufs_of_match[] = {
 	  .data	      = &zumapro_ufs_drvs },
 	{ .compatible = "samsung,exynos7-ufs",
 	  .data	      = &exynos_ufs_drvs },
+	{ .compatible = "samsung,exynos8890-ufs",
+	  .data	      = &exynos8890_ufs_drvs },
 	{ .compatible = "samsung,exynosautov9-ufs",
 	  .data	      = &exynosauto_ufs_drvs },
 	{ .compatible = "samsung,exynosautov9-ufs-vh",
