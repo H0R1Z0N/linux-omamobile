@@ -19,11 +19,30 @@
 		pinctrl8 = &pinctrl_peric0;
 	};
 
+	/*
+	 * Stand-ins until a CMU driver exists, at the rates the bootloader leaves
+	 * in CMU_TOP: BUS1_PLL 800 MHz / 2 / 2 for the FSYS0 bus and BUS2_PLL
+	 * 672 MHz / 2 / 2 for UniPro.
+	 */
+	clk_fsys0_200: clock-fsys0-200 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "aclk_fsys0_200";
+		clock-frequency = <200000000>;
+	};
+
 	oscclk: clock-osc {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
 		clock-output-names = "oscclk";
 		clock-frequency = <26000000>;
+	};
+
+	clk_ufsunipro: clock-ufsunipro {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "sclk_ufsunipro20";
+		clock-frequency = <168000000>;
 	};
 
 	cpus {
@@ -173,6 +192,34 @@
 			clock-names = "phy", "ref";
 			samsung,pmu-syscon = <&pmu_system_controller>;
 			#phy-cells = <1>;
+			status = "disabled";
+		};
+
+		ufs: ufs@155a0000 {
+			compatible = "samsung,exynos8890-ufs";
+			reg = <0x155a0000 0x100>,  /* 0: HCI standard */
+			      <0x155a0100 0x200>,  /* 1: Vendor specified */
+			      <0x155a1000 0x800>,  /* 2: UNIPRO */
+			      <0x155a2000 0x100>;  /* 3: UFS protector */
+			reg-names = "hci", "vs_hci", "unipro", "ufsp";
+			interrupts = <GIC_SPI 209 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk_fsys0_200>, <&clk_ufsunipro>;
+			clock-names = "core_clk", "sclk_unipro_main";
+			freq-table-hz = <0 0>, <0 0>;
+			phys = <&ufs_phy>;
+			phy-names = "ufs-phy";
+			lanes-per-direction = <1>;
+			status = "disabled";
+		};
+
+		ufs_phy: phy@155a1800 {
+			compatible = "samsung,exynos8890-ufs-phy";
+			reg = <0x155a1800 0x800>;
+			reg-names = "phy-pma";
+			samsung,pmu-syscon = <&pmu_system_controller>;
+			#phy-cells = <0>;
+			clocks = <&oscclk>, <&oscclk>, <&oscclk>;
+			clock-names = "ref_clk", "rx0_symbol_clk", "tx0_symbol_clk";
 			status = "disabled";
 		};
 	};
