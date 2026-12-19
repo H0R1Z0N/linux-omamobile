@@ -111,3 +111,14 @@
 &ufs_phy {
 	status = "okay";
 };
+
+&hsi2c_1 {
+	status = "okay";
+
+	/* fuel gauge of the MAX77854 PMIC */
+	fuel-gauge@36 {
+		compatible = "maxim,max77854-battery", "maxim,max77849-battery";
+		reg = <0x36>;
+		shunt-resistor-micro-ohms = <10000>;
+	};
+};
