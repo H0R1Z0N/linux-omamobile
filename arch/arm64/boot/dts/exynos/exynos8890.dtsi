@@ -141,6 +141,40 @@
 			clocks = <&oscclk>;
 			clock-names = "pclk";
 		};
+
+		usbdrd: usb@15400000 {
+			compatible = "samsung,exynos8890-dwusb3",
+				     "samsung,exynos7-dwusb3";
+			/* no CMU driver yet: S-Boot leaves the FSYS0 USB clocks running */
+			clocks = <&oscclk>, <&oscclk>, <&oscclk>;
+			clock-names = "usbdrd30", "usbdrd30_susp_clk",
+				      "usbdrd30_axius_clk";
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges = <0x0 0x15400000 0x10000>;
+			status = "disabled";
+
+			usbdrd_dwc3: usb@0 {
+				compatible = "snps,dwc3";
+				reg = <0x0 0x10000>;
+				interrupts = <GIC_SPI 213 IRQ_TYPE_LEVEL_HIGH>;
+				phys = <&usbdrd_phy 0>;
+				phy-names = "usb2-phy";
+				maximum-speed = "high-speed";
+				snps,dis_u2_susphy_quirk;
+				snps,dis_u3_susphy_quirk;
+			};
+		};
+
+		usbdrd_phy: phy@15500000 {
+			compatible = "samsung,exynos8890-usbdrd-phy";
+			reg = <0x15500000 0x100>;
+			clocks = <&oscclk>, <&oscclk>;
+			clock-names = "phy", "ref";
+			samsung,pmu-syscon = <&pmu_system_controller>;
+			#phy-cells = <1>;
+			status = "disabled";
+		};
 	};
 
 	timer {
