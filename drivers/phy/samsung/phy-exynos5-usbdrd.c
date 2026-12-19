@@ -1237,6 +1237,113 @@ static const struct phy_ops exynos5_usbdrd_phy_ops = {
 	.owner		= THIS_MODULE,
 };
 
+/*
+ * Exynos8890 (USBCON version 01_0_1): the reference clock is the internal
+ * differential 26 MHz clock, the SSC reference select moved to PHYREG0, and
+ * the PHY needs its Q-channel (PHYRESUME) set up before reset. Sequence and
+ * values from Samsung's GPL phy-samsung-usb3-cal.c (G930 kernel).
+ */
+#define EXYNOS8890_PHYCLKRST_FSEL		GENMASK(10, 5)
+#define EXYNOS8890_PHYCLKRST_FSEL_DIFF_26MHZ	0x02
+#define EXYNOS8890_PHYCLKRST_MPLL_26MHZ		0x60
+#define EXYNOS8890_PHYREG0_SSC_REFCLKSEL	GENMASK(31, 23)
+#define EXYNOS8890_PHYREG0_SSC_RANGE		GENMASK(22, 20)
+#define EXYNOS8890_PHYPIPE_PHY_CLOCK_SEL	BIT(4)
+#define EXYNOS8890_PHYRESUME_DIS_LINKGATE_QACT	BIT(13)
+#define EXYNOS8890_PHYRESUME_DIS_ID0_QACT	BIT(12)
+#define EXYNOS8890_PHYRESUME_DIS_VBUSVALID_QACT	BIT(11)
+#define EXYNOS8890_PHYRESUME_DIS_BVALID_QACT	BIT(10)
+#define EXYNOS8890_PHYRESUME_FORCE_QACT		BIT(9)
+
+static int exynos8890_usbdrd_phy_init(struct phy *phy)
+{
+	struct phy_usb_instance *inst = phy_get_drvdata(phy);
+	struct exynos5_usbdrd_phy *phy_drd = to_usbdrd_phy(inst);
+	void __iomem *base = phy_drd->reg_phy;
+	u32 reg, phyreg0;
+	int ret;
+
+	/* one block serves both ports: program it from the UTMI instance only */
+	if (inst->phy_cfg->id != EXYNOS5_DRDPHY_UTMI)
+		return 0;
+
+	ret = clk_bulk_prepare_enable(phy_drd->drv_data->n_clks, phy_drd->clks);
+	if (ret)
+		return ret;
+
+	reg = readl(base + EXYNOS5_DRD_PHYRESUME);
+	reg |= EXYNOS8890_PHYRESUME_DIS_ID0_QACT |
+	       EXYNOS8890_PHYRESUME_DIS_VBUSVALID_QACT |
+	       EXYNOS8890_PHYRESUME_DIS_BVALID_QACT |
+	       EXYNOS8890_PHYRESUME_DIS_LINKGATE_QACT;
+	reg &= ~EXYNOS8890_PHYRESUME_FORCE_QACT;
+	fsleep(500);
+	writel(reg, base + EXYNOS5_DRD_PHYRESUME);
+	fsleep(500);
+	reg |= EXYNOS8890_PHYRESUME_FORCE_QACT;
+	writel(reg, base + EXYNOS5_DRD_PHYRESUME);
+
+	reg = readl(base + EXYNOS5_DRD_PHYCLKRST);
+	reg |= PHYCLKRST_PORTRESET | PHYCLKRST_RETENABLEN |
+	       PHYCLKRST_REF_SSP_EN | PHYCLKRST_SSC_EN;
+	reg &= ~(PHYCLKRST_REFCLKSEL | EXYNOS8890_PHYCLKRST_FSEL |
+		 PHYCLKRST_COMMONONN | PHYCLKRST_EN_UTMISUSPEND |
+		 PHYCLKRST_MPLL_MULTIPLIER | PHYCLKRST_REF_CLKDIV2);
+	reg |= FIELD_PREP(EXYNOS8890_PHYCLKRST_FSEL,
+			  EXYNOS8890_PHYCLKRST_FSEL_DIFF_26MHZ) |
+	       FIELD_PREP(PHYCLKRST_MPLL_MULTIPLIER,
+			  EXYNOS8890_PHYCLKRST_MPLL_26MHZ);
+
+	writel(readl(base + EXYNOS5_DRD_PHYPARAM0) & ~PHYPARAM0_REF_USE_PAD,
+	       base + EXYNOS5_DRD_PHYPARAM0);
+
+	phyreg0 = readl(base + EXYNOS5_DRD_PHYREG0);
+	phyreg0 &= ~(EXYNOS8890_PHYREG0_SSC_REFCLKSEL |
+		     EXYNOS8890_PHYREG0_SSC_RANGE);
+	phyreg0 |= FIELD_PREP(EXYNOS8890_PHYREG0_SSC_REFCLKSEL, 0x108);
+
+	writel(readl(base + EXYNOS5_DRD_PHYPIPE) |
+	       EXYNOS8890_PHYPIPE_PHY_CLOCK_SEL, base + EXYNOS5_DRD_PHYPIPE);
+	writel(phyreg0, base + EXYNOS5_DRD_PHYREG0);
+
+	writel(reg, base + EXYNOS5_DRD_PHYCLKRST);
+	fsleep(10);
+	reg &= ~PHYCLKRST_PORTRESET;
+	writel(reg, base + EXYNOS5_DRD_PHYCLKRST);
+
+	writel(readl(base + EXYNOS5_DRD_PHYTEST) &
+	       ~(PHYTEST_POWERDOWN_HSP | PHYTEST_POWERDOWN_SSP),
+	       base + EXYNOS5_DRD_PHYTEST);
+	fsleep(500);
+
+	reg = readl(base + EXYNOS5_DRD_PHYUTMI);
+	reg &= ~(PHYUTMI_FORCESLEEP | PHYUTMI_FORCESUSPEND |
+		 PHYUTMI_DMPULLDOWN | PHYUTMI_DPPULLDOWN | PHYUTMI_DRVVBUS);
+	reg |= PHYUTMI_OTGDISABLE;
+	/*
+	 * Device mode: VBUSVLDEXT enables the D+ pull-up. Samsung sets it from
+	 * its OTG code (enable_dp_pullup); we only do peripheral mode for now.
+	 */
+	reg |= PHYUTMI_VBUSVLDEXT;
+	writel(reg, base + EXYNOS5_DRD_PHYUTMI);
+
+	/* over-current inputs come from IO pins */
+	writel(readl(base + EXYNOS5_DRD_LINKPORT) &
+	       ~(LINKPORT_HOST_PORT_OVCR_U3_SEL | LINKPORT_HOST_PORT_OVCR_U2_SEL),
+	       base + EXYNOS5_DRD_LINKPORT);
+
+	clk_bulk_disable_unprepare(phy_drd->drv_data->n_clks, phy_drd->clks);
+	return 0;
+}
+
+static const struct phy_ops exynos8890_usbdrd_phy_ops = {
+	.init		= exynos8890_usbdrd_phy_init,
+	.exit		= exynos5_usbdrd_phy_exit,
+	.power_on	= exynos5_usbdrd_phy_power_on,
+	.power_off	= exynos5_usbdrd_phy_power_off,
+	.owner		= THIS_MODULE,
+};
+
 static void exynos7870_usbdrd_phy_isol(struct phy_usb_instance *inst,
 				       bool isolate)
 {
@@ -2173,6 +2280,22 @@ static const struct exynos5_usbdrd_phy_drvdata exynos7_usbdrd_phy = {
 	.n_regulators		= ARRAY_SIZE(exynos5_regulator_names),
 };
 
+static const char * const exynos8890_core_clk_names[] = {
+	"ref",
+};
+
+static const struct exynos5_usbdrd_phy_drvdata exynos8890_usbdrd_phy = {
+	.phy_cfg		= phy_cfg_exynos5,
+	.phy_ops		= &exynos8890_usbdrd_phy_ops,
+	.pmu_offset_usbdrd0_phy	= EXYNOS5_USBDRD_PHY_CONTROL,
+	.clk_names		= exynos5_clk_names,
+	.n_clks			= ARRAY_SIZE(exynos5_clk_names),
+	.core_clk_names		= exynos8890_core_clk_names,
+	.n_core_clks		= ARRAY_SIZE(exynos8890_core_clk_names),
+	.regulator_names	= exynos5_regulator_names,
+	.n_regulators		= ARRAY_SIZE(exynos5_regulator_names),
+};
+
 static const struct exynos5_usbdrd_phy_drvdata exynos7870_usbdrd_phy = {
 	.phy_cfg		= phy_cfg_exynos7870,
 	.phy_tunes		= exynos7870_tunes,
@@ -3019,6 +3142,9 @@ static const struct of_device_id exynos5_usbdrd_phy_of_match[] = {
 	}, {
 		.compatible = "samsung,exynos7-usbdrd-phy",
 		.data = &exynos7_usbdrd_phy
+	}, {
+		.compatible = "samsung,exynos8890-usbdrd-phy",
+		.data = &exynos8890_usbdrd_phy
 	}, {
 		.compatible = "samsung,exynos7870-usbdrd-phy",
 		.data = &exynos7870_usbdrd_phy
