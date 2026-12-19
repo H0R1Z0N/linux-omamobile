@@ -2106,22 +2106,17 @@ static int max17042_probe(struct i2c_client *client, struct device *dev, int irq
 
 static int max17042_i2c_probe(struct i2c_client *client)
 {
-	const struct i2c_device_id *id = i2c_client_get_device_id(client);
-	const struct acpi_device_id *acpi_id = NULL;
-	struct device *dev = &client->dev;
 	enum max170xx_chip_type chip_type;
 
-	if (id) {
-		chip_type = id->driver_data;
-	} else {
-		acpi_id = acpi_match_device(dev->driver->acpi_match_table, dev);
-		if (!acpi_id)
-			return -ENODEV;
+	/*
+	 * Covers OF (including fallback compatibles, whose first entry is
+	 * not in the i2c_device_id table), ACPI and the i2c_device_id table.
+	 */
+	chip_type = (uintptr_t)i2c_get_match_data(client);
+	if (chip_type == MAXIM_DEVICE_TYPE_UNKNOWN)
+		return -ENODEV;
 
-		chip_type = acpi_id->driver_data;
-	}
-
-	return max17042_probe(client, dev, client->irq, chip_type);
+	return max17042_probe(client, &client->dev, client->irq, chip_type);
 }
 
 static int max17042_platform_probe(struct platform_device *pdev)
