@@ -190,6 +190,7 @@ struct qcom_smd_endpoint {
  * @rx_fifo:		pointer to the incoming ring buffer
  * @fifo_size:		size of each ring buffer
  * @bounce_buffer:	bounce buffer for reading wrapped packets
+ * @bounce_size:	size of @bounce_buffer
  * @cb:			callback function registered for this channel
  * @recv_lock:		guard for rx info modifications and cb pointer
  * @pkt_size:		size of the currently handled packet
@@ -218,6 +219,7 @@ struct qcom_smd_channel {
 	int fifo_size;
 
 	void *bounce_buffer;
+	size_t bounce_size;
 
 	spinlock_t recv_lock;
 
@@ -537,6 +539,29 @@ static void qcom_smd_channel_advance(struct qcom_smd_channel *channel,
 }
 
 /*
+ * Make the bounce buffer hold at least @size bytes. It starts at up to 4 KiB,
+ * but packets aren't limited to that: a modem's DIAG channel sends larger
+ * ones. Called from the interrupt handler, hence GFP_ATOMIC.
+ */
+static int qcom_smd_channel_grow_bounce(struct qcom_smd_channel *channel,
+					size_t size)
+{
+	void *buf;
+
+	if (size <= channel->bounce_size)
+		return 0;
+
+	buf = krealloc(channel->bounce_buffer, size, GFP_ATOMIC);
+	if (!buf)
+		return -ENOMEM;
+
+	channel->bounce_buffer = buf;
+	channel->bounce_size = size;
+
+	return 0;
+}
+
+/*
  * Read out a single packet from the rx fifo and deliver it to the device
  */
 static int qcom_smd_channel_recv_single(struct qcom_smd_channel *channel)
@@ -551,6 +576,10 @@ static int qcom_smd_channel_recv_single(struct qcom_smd_channel *channel)
 
 	/* Use bounce buffer if the data wraps */
 	if (tail + channel->pkt_size >= channel->fifo_size) {
+		ret = qcom_smd_channel_grow_bounce(channel, channel->pkt_size);
+		if (ret)
+			return ret;
+
 		ptr = channel->bounce_buffer;
 		len = qcom_smd_channel_peek(channel, ptr, channel->pkt_size);
 	} else {
@@ -826,6 +855,7 @@ static int qcom_smd_channel_open(struct qcom_smd_channel *channel,
 	channel->bounce_buffer = kmalloc(bb_size, GFP_KERNEL);
 	if (!channel->bounce_buffer)
 		return -ENOMEM;
+	channel->bounce_size = bb_size;
 
 	qcom_smd_channel_set_callback(channel, cb);
 	qcom_smd_channel_set_state(channel, SMD_CHANNEL_OPENING);
@@ -867,6 +897,7 @@ static void qcom_smd_channel_close(struct qcom_smd_channel *channel)
 
 	kfree(channel->bounce_buffer);
 	channel->bounce_buffer = NULL;
+	channel->bounce_size = 0;
 
 	qcom_smd_channel_set_state(channel, SMD_CHANNEL_CLOSED);
 	qcom_smd_channel_reset(channel);
