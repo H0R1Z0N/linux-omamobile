@@ -26,6 +26,7 @@
 extern bool hang_debug;
 
 #define A3XX_VBIF_XIN_HALT_CTRL0_MASK	GENMASK(5, 0)
+#define A30X_VBIF_XIN_HALT_CTRL0_MASK	GENMASK(2, 0)
 
 static void a3xx_dump(struct msm_gpu *gpu);
 static bool a3xx_idle(struct msm_gpu *gpu);
@@ -377,7 +378,17 @@ static void a3xx_recover(struct msm_gpu *gpu)
 	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 1);
 	gpu_read(gpu, REG_A3XX_RBBM_SW_RESET_CMD);
 	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 0);
-	adreno_recover(gpu);
+
+	/*
+	 * Power cycle the GPU directly: adreno_recover() goes through
+	 * a3xx_pm_suspend(), which refuses to suspend a GPU that isn't idle,
+	 * and a hung GPU never is.
+	 */
+	msm_gpu_pm_suspend(gpu);
+	msm_gpu_pm_resume(gpu);
+
+	if (msm_gpu_hw_init(gpu))
+		DRM_DEV_ERROR(gpu->dev->dev, "gpu hw init failed\n");
 }
 
 static void a3xx_destroy(struct msm_gpu *gpu)
@@ -500,14 +511,18 @@ static u64 a3xx_gpu_busy(struct msm_gpu *gpu, unsigned long *out_sample_rate)
 
 static int a3xx_vbif_halt(struct msm_gpu *gpu)
 {
+	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
+	u32 mask = A3XX_VBIF_XIN_HALT_CTRL0_MASK;
 	u32 ack;
 	int ret;
 
-	gpu_write(gpu, REG_A3XX_VBIF_XIN_HALT_CTRL0,
-		  A3XX_VBIF_XIN_HALT_CTRL0_MASK);
+	/* The A306 and A306a (A308) have three VBIF clients, not six */
+	if (adreno_is_a306(adreno_gpu) || adreno_is_a306a(adreno_gpu))
+		mask = A30X_VBIF_XIN_HALT_CTRL0_MASK;
+
+	gpu_write(gpu, REG_A3XX_VBIF_XIN_HALT_CTRL0, mask);
 	ret = spin_until(((ack = gpu_read(gpu, REG_A3XX_VBIF_XIN_HALT_CTRL1)) &
-			  A3XX_VBIF_XIN_HALT_CTRL0_MASK) ==
-			 A3XX_VBIF_XIN_HALT_CTRL0_MASK);
+			  mask) == mask);
 	gpu_write(gpu, REG_A3XX_VBIF_XIN_HALT_CTRL0, 0);
 
 	if (ret)
