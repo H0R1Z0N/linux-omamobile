@@ -281,6 +281,7 @@
 		pm8937_l5: l5 {
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
+			regulator-always-on; /* Needed for most digital I/O */
 		};
 
 		pm8937_l6: l6 {
@@ -368,6 +369,9 @@
 };
 
 &sdhc_1 {
+	vmmc-supply = <&pm8937_l8>;
+	vqmmc-supply = <&pm8937_l5>;
+
 	status = "okay";
 };
 
@@ -377,6 +381,9 @@
 	pinctrl-names = "default", "sleep";
 
 	cd-gpios = <&tlmm 67 GPIO_ACTIVE_HIGH>;
+
+	vmmc-supply = <&pm8937_l11>;
+	vqmmc-supply = <&pm8937_l12>;
 
 	status = "okay";
 };
