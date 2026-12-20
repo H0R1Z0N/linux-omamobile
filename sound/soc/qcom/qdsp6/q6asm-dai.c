@@ -19,7 +19,6 @@
 #include <linux/dma-mapping.h>
 #include <sound/pcm_params.h>
 #include "q6asm.h"
-#include "q6core.h"
 #include "q6routing.h"
 #include "q6dsp-errno.h"
 
@@ -412,8 +411,11 @@ static int q6asm_dai_open(struct snd_soc_component *component,
 	 * ASM_MEDIA_FMT_MULTI_CHANNEL_PCM_V2 but plays it back as silence and
 	 * captures noise. Offer 16-bit only there.
 	 */
-	if (q6core_get_adsp_version() == Q6_ADSP_VERSION_2_6)
-		runtime->hw.formats = SNDRV_PCM_FMTBIT_S16_LE;
+	if (of_machine_is_compatible("qcom,msm8917") ||
+	    of_machine_is_compatible("qcom,msm8920") ||
+	    of_machine_is_compatible("qcom,msm8937"))
+		snd_pcm_hw_constraint_mask64(runtime, SNDRV_PCM_HW_PARAM_FORMAT,
+					     SNDRV_PCM_FMTBIT_S16_LE);
 
 	/* Ensure that buffer size is a multiple of period size */
 	ret = snd_pcm_hw_constraint_integer(runtime,
