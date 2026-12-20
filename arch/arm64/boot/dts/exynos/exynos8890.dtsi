@@ -161,6 +161,12 @@
 			clock-names = "pclk";
 		};
 
+		/* bring-up: unmask TE trigger so simplefb reaches the panel */
+		decon_f: display-controller@13960000 {
+			compatible = "samsung,exynos8890-decon-kick";
+			reg = <0x13960000 0x10000>;
+		};
+
 		usbdrd: usb@15400000 {
 			compatible = "samsung,exynos8890-dwusb3",
 				     "samsung,exynos7-dwusb3";

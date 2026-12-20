@@ -89,4 +89,18 @@ config GS201_BCL
 config EXYNOS_REGULATOR_COUPLER
 	bool "Exynos SoC Regulator Coupler" if COMPILE_TEST
 	depends on ARCH_EXYNOS || COMPILE_TEST
+
+config EXYNOS8890_DECON_KICK
+	bool "Exynos 8890 bootloader framebuffer refresh hack (bring-up)"
+	depends on ARCH_EXYNOS || COMPILE_TEST
+	help
+	  Unmask the DECON_F hardware trigger left masked by S-Boot so that
+	  simple-framebuffer output reaches a MIPI command-mode panel.
+
+config HEROLTE_MUIC_KICK
+	bool "Galaxy S7 MAX77854 MUIC USB route hack (bring-up)"
+	depends on I2C=y
+	help
+	  Switch the MAX77854 MUIC data path to the AP USB PHY at boot.
+
 endif

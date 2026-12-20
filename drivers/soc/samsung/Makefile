@@ -15,3 +15,5 @@ obj-$(CONFIG_GS201_BCL)	+= gs201-bcl.o
 obj-$(CONFIG_EXYNOS_REGULATOR_COUPLER) += exynos-regulator-coupler.o
 
 obj-$(CONFIG_SAMSUNG_PM_CHECK)	+= s3c-pm-check.o
+obj-$(CONFIG_EXYNOS8890_DECON_KICK)	+= exynos8890-decon-kick.o
+obj-$(CONFIG_HEROLTE_MUIC_KICK)	+= max77854-muic-kick.o
