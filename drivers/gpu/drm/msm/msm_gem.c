@@ -75,6 +75,15 @@ static void msm_gem_close(struct drm_gem_object *obj, struct drm_file *file)
 		return;
 
 	/*
+	 * TEST (jeter): with a shared VM (no per-process pagetables, e.g. a3xx)
+	 * every context maps the BO at the same iova. Don't tear that mapping
+	 * down while another handle (e.g. a dma-buf import in another process)
+	 * still uses the BO. The core drops this handle after ->close().
+	 */
+	if (!to_msm_vm(ctx->vm)->pid && READ_ONCE(obj->handle_count) > 1)
+		return;
+
+	/*
 	 * TODO we might need to kick this to a queue to avoid blocking
 	 * in CLOSE ioctl
 	 */
