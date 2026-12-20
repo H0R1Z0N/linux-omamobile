@@ -897,3 +897,6 @@ obj-$(CONFIG_SND_SOC_LPASS_TX_MACRO)	+= snd-soc-lpass-tx-macro.o
 
 # Mux
 obj-$(CONFIG_SND_SOC_SIMPLE_MUX)	+= snd-soc-simple-mux.o
+
+snd-soc-tas2560-y := tas2560.o
+obj-$(CONFIG_SND_SOC_TAS2560)	+= snd-soc-tas2560.o
