@@ -1,30 +1,27 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
  * Copyright (c) 2025 Val Packett
- * Copyright (c) 2026 H0R1Z0N
- *
- * Motorola Moto G6 Play (jeter), MSM8920. Derived from the Moto E7 Play
- * (nora) board file by Val Packett.
+ * Moto G6 Play (jeter), MSM8920: derived from msm8917-motorola-nora.dts
  */
 
 /dts-v1/;
 
 #include <dt-bindings/arm/qcom,ids.h>
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/leds/common.h>
 #include "msm8917.dtsi"
 #include "pmi8950.dtsi"
 #include "pm8937.dtsi"
+#include "msm8937-qdsp6.dtsi"
 
 /delete-node/ &qseecom_mem;
-/delete-node/ &wcnss_mem;
 
 / {
 	model = "Motorola Moto G6 Play (jeter)";
 	compatible = "motorola,jeter", "qcom,msm8917";
-	chassis-type = "handset";
-
 	qcom,msm-id = <QCOM_ID_MSM8920 0>;
 	qcom,board-id = <0x43 0x83a0>;
+	chassis-type = "handset";
 
 	aliases {
 		mmc0 = &sdhc_1;
@@ -63,10 +60,7 @@
 				 <&gcc GCC_MDSS_PCLK0_CLK>,
 				 <&gcc GCC_MDSS_ESC0_CLK>;
 			power-domains = <&gcc MDSS_GDSC>;
-
-			/* keep the panel and the DSI link powered while it shows */
-			vdda-supply = <&pm8937_l2>;
-			vddio-supply = <&pm8937_l6>;
+			status = "okay";
 		};
 	};
 
@@ -85,18 +79,18 @@
 	};
 
 	/*
-	 * The sensors' BLSP I2C bus is reserved by TrustZone (stock proxies
-	 * the sensors through the ADSP), so drive its GPIOs directly.
+	 * We bitbang on &i2c_4 because BLSP is protected by TZ as sensors are
+	 * normally proxied via ADSP firmware. GPIOs aren't protected.
 	 */
 	i2c-sensors {
 		compatible = "i2c-gpio";
-		sda-gpios = <&tlmm 14 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
-		scl-gpios = <&tlmm 15 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		sda-gpios = <&tlmm 14 (GPIO_ACTIVE_HIGH|GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&tlmm 15 (GPIO_ACTIVE_HIGH|GPIO_OPEN_DRAIN)>;
 		i2c-gpio,delay-us = <2>; /* ~100 kHz */
 		#address-cells = <1>;
 		#size-cells = <0>;
 
-		accelerometer@18 {
+		imu@18 {
 			compatible = "bosch,bma253";
 			reg = <0x18>;
 
@@ -106,8 +100,8 @@
 			vddio-supply = <&pm8937_l6>;
 
 			mount-matrix = "-1", "0", "0",
-				       "0", "-1", "0",
-				       "0", "0", "-1";
+					"0", "-1", "0",
+					"0", "0", "-1";
 		};
 	};
 
@@ -117,28 +111,11 @@
 			no-map;
 		};
 
-		/* the WCNSS firmware region, at the stock layout's address */
-		wcnss_mem: wcnss@8e300000 {
-			reg = <0x0 0x8e300000 0x0 0x700000>;
-			no-map;
-		};
-
-		/* stock jeter modem region: TZ protects it, keep Linux out of it */
-		mpss_mem: mpss@86800000 {
-			reg = <0x0 0x86800000 0x0 0x6a00000>;
-			no-map;
-		};
-
-		/* stock jeter ADSP region, right after the modem */
-		adsp_fixed_mem: adsp@8d200000 {
-			reg = <0x0 0x8d200000 0x0 0x1100000>;
-			no-map;
-		};
-
 		framebuffer_mem: memory@90001000 {
 			reg = <0x0 0x90001000 0x0 (720 * 1440 * 3)>;
 			no-map;
 		};
+
 	};
 
 	vph_pwr: vph-pwr-regulator {
@@ -158,9 +135,35 @@
 	};
 };
 
+&adsp {
+	status = "okay";
+};
+
+&adsp_mem {
+	/* stock jeter layout: fixed, right after the modem region */
+	reg = <0x0 0x8d200000 0x0 0x1100000>;
+	/delete-property/ size;
+	/delete-property/ alloc-ranges;
+	status = "okay";
+};
+
+&apr {
+	status = "okay";
+};
+
 &blsp1_i2c2 {
 	clock-frequency = <400000>;
 	status = "okay";
+
+	speaker_amp: audio-codec@4c {
+		compatible = "ti,tas2560";
+		reg = <0x4c>;
+		reset-gpios = <&tlmm 89 GPIO_ACTIVE_LOW>;
+		ti,load = <1>;		/* stock ti,load: 6 ohm */
+		ti,ppg = <110>;		/* stock ti,ppg 0x6e: 0 dB */
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Amp";
+	};
 
 	proximity@28 {
 		compatible = "semtech,sx9310";
@@ -192,9 +195,15 @@
 		touchscreen-size-x = <720>;
 		touchscreen-size-y = <1440>;
 	};
+
+	/* ILI9881 @ 0x41 */
 };
 
 &gpu {
+	status = "okay";
+};
+
+&lpass_codec {
 	status = "okay";
 };
 
@@ -203,17 +212,17 @@
 };
 
 &mdss_dsi0 {
+	status = "okay";
 	vdda-supply = <&pm8937_l2>;
 	vddio-supply = <&pm8937_l6>;
 
-	status = "okay";
 
 	panel@0 {
 		compatible = "motorola,jeter-570-tianma";
 		reg = <0>;
 
-		backlight = <&pmi8950_wled>;
 		reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
+		backlight = <&pmi8950_wled>;
 
 		pinctrl-0 = <&panel_default>;
 		pinctrl-names = "default";
@@ -233,7 +242,6 @@
 
 &mdss_dsi0_phy {
 	vddio-supply = <&pm8937_l6>;
-
 	status = "okay";
 };
 
@@ -243,13 +251,61 @@
 };
 
 &pm8937_spmi_regulators {
-	/* S5 and S6 together supply VDD_APC */
+	// PM8937 S5 + S6 = VDD_APC supply
 	pm8937_s5: s5 {
 		regulator-min-microvolt = <1050000>;
 		regulator-max-microvolt = <1350000>;
 		regulator-always-on;
 		regulator-boot-on;
 	};
+};
+
+&pmi8950_fg {
+	monitored-battery = <&battery>;
+	power-supplies = <&pmi8950_smbcharger>;
+	status = "okay";
+};
+
+&pmi8950_smbcharger {
+	monitored-battery = <&battery>;
+	status = "okay";
+};
+
+/* Flash/torch: stock qcom,leds@d300; led@0 = rear, led@1 = front (selfie). Flash 1 A, torch 200 mA max */
+&pmi8950_flash {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	led@0 {
+		reg = <0>;
+		function = LED_FUNCTION_FLASH;
+		color = <LED_COLOR_ID_WHITE>;
+		led-max-microamp = <200000>;
+		flash-max-microamp = <1000000>;
+		flash-max-timeout-us = <1280000>;
+	};
+
+	/* front (selfie) flash: own name, so tools matching "white:flash" pick the rear one */
+	led@1 {
+		reg = <1>;
+		function = "front-flash";
+		color = <LED_COLOR_ID_WHITE>;
+		led-max-microamp = <200000>;
+		flash-max-microamp = <1000000>;
+		flash-max-timeout-us = <1280000>;
+	};
+};
+
+/* Vibration motor: stock qcom,haptic@c000, ERM, square wave, 3000 mV */
+&pmi8950_haptics {
+	qcom,actuator-type = <HAP_TYPE_ERM>;
+	qcom,brake-pattern = <0x3 0x3 0x0 0x0>;
+	qcom,wave-play-rate-us = <5263>;
+	qcom,wave-shape = <HAP_WAVE_SQUARE>;
+	qcom,vmax-millivolt = <3000>;
+
+	status = "okay";
 };
 
 &pmi8950_wled {
@@ -297,12 +353,12 @@
 		pm8937_l2: l2 {
 			regulator-min-microvolt = <1200000>;
 			regulator-max-microvolt = <1200000>;
+			regulator-always-on; /* Needed for most digital I/O */
 		};
 
 		pm8937_l5: l5 {
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
-			regulator-always-on; /* Needed for most digital I/O */
 		};
 
 		pm8937_l6: l6 {
@@ -397,14 +453,14 @@
 };
 
 &sdhc_2 {
+	vmmc-supply = <&pm8937_l11>;
+	vqmmc-supply = <&pm8937_l12>;
+
 	pinctrl-0 = <&sdc2_default &sdc2_cd_default>;
 	pinctrl-1 = <&sdc2_default &sdc2_cd_default>;
 	pinctrl-names = "default", "sleep";
 
 	cd-gpios = <&tlmm 67 GPIO_ACTIVE_HIGH>;
-
-	vmmc-supply = <&pm8937_l11>;
-	vqmmc-supply = <&pm8937_l12>;
 
 	status = "okay";
 };
@@ -413,8 +469,68 @@
 	clock-frequency = <32768>;
 };
 
+&sound {
+	model = "motorola-jeter";
+	pinctrl-0 = <&cdc_pdm_lines_default &quin_mi2s_default>;
+	pinctrl-1 = <&cdc_pdm_lines_sleep &quin_mi2s_sleep>;
+	pinctrl-names = "default", "sleep";
+	audio-routing =
+		"AMIC1", "MIC BIAS External1",
+		"AMIC2", "MIC BIAS External2",
+		"AMIC3", "MIC BIAS External1",
+		"MM_DL1", "MultiMedia1 Playback",
+		"MM_DL3", "MultiMedia3 Playback",
+		"MM_DL4", "MultiMedia4 Playback",
+		"MultiMedia2 Capture", "MM_UL2",
+		"Receiver IN1", "Amp OUT",
+		"Receiver IN2", "EAR";
+	aux-devs = <&receiver_mux>;
+
+	status = "okay";
+
+	/* Loudspeaker: TAS2560 on the external (quinary) MI2S pins */
+	quinary-mi2s-dai-link {
+		link-name = "Quinary MI2S";
+
+		cpu {
+			sound-dai = <&q6afedai QUINARY_MI2S_RX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&speaker_amp>;
+		};
+	};
+};
+
 &tlmm {
 	gpio-reserved-ranges = <20 4>;
+
+	quin_mi2s_default: quin-mi2s-default-state {
+		data-pins {
+			pins = "gpio85", "gpio86", "gpio88";
+			function = "pri_mi2s";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		ws-pins {
+			pins = "gpio87";
+			function = "pri_mi2s_ws";
+			drive-strength = <16>;
+			bias-disable;
+		};
+	};
+
+	quin_mi2s_sleep: quin-mi2s-sleep-state {
+		pins = "gpio85", "gpio86", "gpio87", "gpio88";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
 
 	gpio_keys_default: gpio-keys-default-state {
 		pins = "gpio91";
@@ -428,6 +544,7 @@
 		function = "gpio";
 		drive-strength = <8>;
 		bias-disable;
+		output-high;
 	};
 
 	sdc2_cd_default: sdc2-cd-default-state {
@@ -437,24 +554,26 @@
 		bias-disable;
 	};
 
-	sx9310_default: sx9310-default-state {
-		pins = "gpio59";
-		function = "gpio";
-		drive-strength = <2>;
-		bias-pull-up;
-	};
-
-	usb_id_default: usb-id-default-state {
+	usb_id_default: usb-id-default {
 		pins = "gpio97";
 		function = "gpio";
 		drive-strength = <8>;
 		bias-pull-up;
 	};
+
+	sx9310_default: sx9310-default {
+		pins = "gpio59";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
 };
 
 &usb {
 	dr_mode = "otg";
-	extcon = <&usb_id>;
+	extcon = <&pmi8950_smbcharger>, <&usb_id>;
+	vbus-supply = <&otg_vbus>;
 	status = "okay";
 };
 
@@ -462,6 +581,57 @@
 	vdd-supply = <&pm8937_l2>;
 	vdda1p8-supply = <&pm8937_l7>;
 	vdda3p3-supply = <&pm8937_l13>;
+	status = "okay";
+};
+
+&venus {
+	status = "okay";
+};
+
+&venus_mem {
+	/* the 0x86800000 window is full with the stock modem size; stock venus range */
+	alloc-ranges = <0x0 0x80000000 0x0 0x10000000>;
+	status = "okay";
+};
+
+/*
+ * MSM8920 carries mobile data over IPA v2.6L (stock: qcom,ipa hw-ver 6, bam_dmux disabled).
+ * Same wiring as msm8940.dtsi (ipa2-lite): IPA behind apps_iommu context 0x18.
+ */
+&apps_iommu {
+	/* IPA */
+	iommu-ctx@18000 {
+		compatible = "qcom,msm-iommu-v1-ns";
+	};
+};
+
+&soc {
+	ipa: ipa@7900000 {
+		compatible = "qcom,ipa-lite-v2.6";
+		reg = <0x7900000 0x47000>;
+		clocks = <&rpmcc RPM_SMD_IPA_CLK>;
+		interrupts = <GIC_SPI 228 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 230 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "ipa", "dma";
+		iommus = <&apps_iommu 0x18>;
+		modem-remoteproc = <&modem>;
+	};
+};
+
+&mba_mem {
+	alloc-ranges = <0x0 0x80000000 0x0 0x10000000>;
+	status = "okay";
+};
+
+&modem {
+	mss-supply = <&pm8937_s1>;
+	pll-supply = <&pm8937_l7>;
+	status = "okay";
+};
+
+&mpss_mem {
+	/* stock jeter modem_region: 0x86800000, 0x6a00000 */
+	reg = <0x0 0x86800000 0x0 0x6a00000>;
 	status = "okay";
 };
 
@@ -482,96 +652,41 @@
 	vdddig-supply = <&pm8937_l5>;
 };
 
+&wcnss_mem {
+	/* stock jeter layout */
+	reg = <0x0 0x8e300000 0x0 0x700000>;
+	/delete-property/ size;
+	/delete-property/ alloc-ranges;
+	status = "okay";
+};
+
+&wcd_codec {
+	qcom,hphl-jack-type-normally-open;
+	qcom,mbhc-vthreshold-high = <75 150 225 450 500>;
+	qcom,mbhc-vthreshold-low = <75 150 225 450 500>;
+	qcom,micbias1-ext-cap;
+
+	vdd-cdc-io-supply = <&pm8937_l5>;
+	vdd-cdc-tx-rx-cx-supply = <&pm8937_s4>;
+	vdd-micbias-supply = <&pm8937_l13>;
+	status = "okay";
+};
+
 &xo_board {
 	clock-frequency = <19200000>;
 };
 
-/* TEST: PMI8950 charger + fuel gauge (msm89x7 drivers, not upstream yet) */
-&spmi_bus {
-	pmic@2 {
-		pmi8950_smbcharger: smbchager@1000 {
-			compatible = "qcom,pmi8950-smbchg";
-			monitored-battery = <&battery>;
-			reg = <0x1000>;
-			interrupts = <2 0x10 0 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x10 1 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x10 2 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x10 3 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x10 4 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x10 5 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x10 6 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x10 7 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x11 0 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x11 1 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x11 3 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 0 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 1 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 2 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 3 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 4 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 5 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 6 IRQ_TYPE_EDGE_BOTH>,
-				     <2 0x12 7 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x13 0x0 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x13 0x1 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x13 0x2 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x13 0x5 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x14 0x0 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x14 0x1 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x16 0x0 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x16 0x1 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x16 0x2 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x16 0x3 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x16 0x4 IRQ_TYPE_EDGE_BOTH>,
-				     <0x2 0x16 0x5 IRQ_TYPE_EDGE_BOTH>;
-
-			interrupt-names = "chg-error",
-					  "chg-inhibit",
-					  "chg-prechg-sft",
-					  "chg-complete-chg-sft",
-					  "chg-p2f-thr",
-					  "chg-rechg-thr",
-					  "chg-taper-thr",
-					  "chg-tcc-thr",
-					  "otg-fail",
-					  "otg-oc",
-					  "usbid-change",
-					  "batt-hot",
-					  "batt-warm",
-					  "batt-cold",
-					  "batt-cool",
-					  "batt-ov",
-					  "batt-low",
-					  "batt-missing",
-					  "batt-term-missing",
-					  "usbin-uv",
-					  "usbin-ov",
-					  "usbin-src-det",
-					  "aicl-done",
-					  "dcin-uv",
-					  "dcin-ov",
-					  "power-ok",
-					  "temp-shutdown",
-					  "wdog-timeout",
-					  "flash-fail",
-					  "otst2",
-					  "otst3";
-			status = "okay";
-
-			otg_vbus: otg-vbus {};
-		};
-
-		pmi8950_fg: fuel-gauge@4000 {
-			compatible = "qcom,pmi8996-fg";
-			monitored-battery = <&battery>;
-			power-supplies = <&pmi8950_smbcharger>;
-			reg = <0x4000>;
-
-			interrupts = <0x2 0x40 0x4 IRQ_TYPE_EDGE_RISING>,
-				     <0x2 0x44 0x0 IRQ_TYPE_EDGE_BOTH>;
-			interrupt-names = "soc-delta", "mem-avail";
-
-			status = "okay";
-		};
+/ {
+	/*
+	 * The single top transducer (earpiece + loudspeaker) is fed either by
+	 * the TAS2560 amp (gpio116 low) or by the PMIC codec EAR output
+	 * (gpio116 high), stock "ti,ear-switch-gpio".
+	 */
+	receiver_mux: audio-mux {
+		compatible = "simple-audio-mux";
+		mux-gpios = <&tlmm 116 GPIO_ACTIVE_HIGH>;
+		state-labels = "Amp", "Earpiece";
+		sound-name-prefix = "Receiver";
 	};
 };
+
