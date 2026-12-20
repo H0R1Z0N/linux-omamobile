@@ -19,6 +19,7 @@
 #include <linux/dma-mapping.h>
 #include <sound/pcm_params.h>
 #include "q6asm.h"
+#include "q6core.h"
 #include "q6routing.h"
 #include "q6dsp-errno.h"
 
@@ -405,6 +406,14 @@ static int q6asm_dai_open(struct snd_soc_component *component,
 		runtime->hw = q6asm_dai_hardware_playback;
 	else if (substream->stream == SNDRV_PCM_STREAM_CAPTURE)
 		runtime->hw = q6asm_dai_hardware_capture;
+
+	/*
+	 * ADSP 2.6 firmware (MSM8917/MSM8920/MSM8937) accepts 24-bit PCM in
+	 * ASM_MEDIA_FMT_MULTI_CHANNEL_PCM_V2 but plays it back as silence and
+	 * captures noise. Offer 16-bit only there.
+	 */
+	if (q6core_get_adsp_version() == Q6_ADSP_VERSION_2_6)
+		runtime->hw.formats = SNDRV_PCM_FMTBIT_S16_LE;
 
 	/* Ensure that buffer size is a multiple of period size */
 	ret = snd_pcm_hw_constraint_integer(runtime,
