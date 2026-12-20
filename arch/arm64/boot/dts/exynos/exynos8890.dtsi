@@ -156,3 +156,4 @@
 };
 
 #include "exynos8890-pinctrl.dtsi"
+#include "arm/samsung/exynos-syscon-restart.dtsi"
