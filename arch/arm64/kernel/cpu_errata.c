@@ -8,6 +8,7 @@
 #include <linux/arm-smccc.h>
 #include <linux/types.h>
 #include <linux/cpu.h>
+#include <linux/of.h>
 #include <asm/cpu.h>
 #include <asm/cputype.h>
 #include <asm/cpufeature.h>
@@ -122,6 +123,14 @@ has_mismatched_cache_type(const struct arm64_cpu_capabilities *entry,
 	u64 ctr_raw, ctr_real;
 
 	WARN_ON(scope != SCOPE_LOCAL_CPU || preemptible());
+
+	/*
+	 * herolte (local hack): the Mongoose cores have a different CTR_EL0
+	 * and are only brought online after boot, so turn the trap on from
+	 * the start or the late CPUs are refused.
+	 */
+	if (of_machine_is_compatible("samsung,herolte"))
+		return true;
 
 	/*
 	 * We want to make sure that all the CPUs in the system expose
