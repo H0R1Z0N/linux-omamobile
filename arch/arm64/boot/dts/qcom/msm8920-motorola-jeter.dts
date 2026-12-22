@@ -103,6 +103,23 @@
 					"0", "-1", "0",
 					"0", "0", "-1";
 		};
+
+		/* Some units have a BMI160 instead of the BMA253 */
+		imu@68 {
+			compatible = "bosch,bmi160";
+			reg = <0x68>;
+
+			interrupts-extended = <&tlmm 41 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "INT1";
+
+			vdd-supply = <&pm8937_l10>;
+			vddio-supply = <&pm8937_l6>;
+
+			/* Checked with iio-sensor-proxy: portrait = normal */
+			mount-matrix = "1", "0", "0",
+					"0", "1", "0",
+					"0", "0", "1";
+		};
 	};
 
 	reserved-memory {
