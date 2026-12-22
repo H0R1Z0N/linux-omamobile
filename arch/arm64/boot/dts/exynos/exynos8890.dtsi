@@ -360,6 +360,18 @@
 			#clock-cells = <0>;
 		};
 
+		adc: adc@13620000 {
+			compatible = "samsung,exynos8890-adc",
+				     "samsung,exynos7-adc";
+			reg = <0x13620000 0x100>;
+			interrupts = <GIC_SPI 423 IRQ_TYPE_LEVEL_HIGH>;
+			/* PCLK_ADCIF in CMU_PERIC0 (no driver yet, left on) */
+			clocks = <&oscclk>;
+			clock-names = "adc";
+			#io-channel-cells = <1>;
+			status = "disabled";
+		};
+
 		hsi2c_1: i2c@13650000 {
 			compatible = "samsung,exynos8890-hsi2c",
 				     "samsung,exynos8895-hsi2c";
