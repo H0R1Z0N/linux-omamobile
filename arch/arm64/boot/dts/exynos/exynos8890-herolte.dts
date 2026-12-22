@@ -112,6 +112,291 @@
 	status = "okay";
 };
 
+&hsi2c_0 {
+	/* S2MPS16 PMIC; S-Boot programs this bus for 100 kHz from OSCCLK */
+	clock-frequency = <100000>;
+	status = "okay";
+
+	pmic@66 {
+		compatible = "samsung,s2mps16-pmic";
+		reg = <0x66>;
+
+		regulators {
+			buck2_reg: BUCK2 {
+				regulator-name = "vdd_mngs";
+				regulator-min-microvolt = <650000>;
+				regulator-max-microvolt = <1100000>;
+				regulator-always-on;
+			};
+
+			buck3_reg: BUCK3 {
+				regulator-name = "vdd_apollo";
+				regulator-min-microvolt = <600000>;
+				regulator-max-microvolt = <1100000>;
+				regulator-always-on;
+			};
+		};
+	};
+};
+
+/*
+ * CPU voltages: the highest ECT ASV value, over every table and bin that
+ * matches what S-Boot programmed on this chip (big 675 mV at 728 MHz, little
+ * 800 mV at 1066 MHz). Big stops at 2288 MHz: above 1.106 V the MNGS EMA
+ * setting S-Boot uses (0x001091b9) is no longer the right one.
+ */
+&cpu0 {
+	cpu-supply = <&buck3_reg>;
+};
+
+&cpu1 {
+	cpu-supply = <&buck3_reg>;
+};
+
+&cpu2 {
+	cpu-supply = <&buck3_reg>;
+};
+
+&cpu3 {
+	cpu-supply = <&buck3_reg>;
+};
+
+&cpu4 {
+	cpu-supply = <&buck2_reg>;
+};
+
+&cpu5 {
+	cpu-supply = <&buck2_reg>;
+};
+
+&cpu6 {
+	cpu-supply = <&buck2_reg>;
+};
+
+&cpu7 {
+	cpu-supply = <&buck2_reg>;
+};
+
+&cluster0_opp {
+	opp-130000000 {
+		opp-hz = /bits/ 64 <130000000>;
+		opp-microvolt = <600000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-234000000 {
+		opp-hz = /bits/ 64 <234000000>;
+		opp-microvolt = <600000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-338000000 {
+		opp-hz = /bits/ 64 <338000000>;
+		opp-microvolt = <600000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-442000000 {
+		opp-hz = /bits/ 64 <442000000>;
+		opp-microvolt = <606250>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-546000000 {
+		opp-hz = /bits/ 64 <546000000>;
+		opp-microvolt = <637500>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-650000000 {
+		opp-hz = /bits/ 64 <650000000>;
+		opp-microvolt = <668750>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-754000000 {
+		opp-hz = /bits/ 64 <754000000>;
+		opp-microvolt = <700000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-858000000 {
+		opp-hz = /bits/ 64 <858000000>;
+		opp-microvolt = <731250>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-962000000 {
+		opp-hz = /bits/ 64 <962000000>;
+		opp-microvolt = <768750>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1066000000 {
+		opp-hz = /bits/ 64 <1066000000>;
+		opp-microvolt = <800000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1170000000 {
+		opp-hz = /bits/ 64 <1170000000>;
+		opp-microvolt = <850000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1274000000 {
+		opp-hz = /bits/ 64 <1274000000>;
+		opp-microvolt = <900000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1378000000 {
+		opp-hz = /bits/ 64 <1378000000>;
+		opp-microvolt = <950000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1482000000 {
+		opp-hz = /bits/ 64 <1482000000>;
+		opp-microvolt = <1012500>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1586000000 {
+		opp-hz = /bits/ 64 <1586000000>;
+		opp-microvolt = <1075000>;
+		clock-latency-ns = <100000>;
+	};
+};
+
+&cluster1_opp {
+	opp-208000000 {
+		opp-hz = /bits/ 64 <208000000>;
+		opp-microvolt = <650000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-312000000 {
+		opp-hz = /bits/ 64 <312000000>;
+		opp-microvolt = <650000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-416000000 {
+		opp-hz = /bits/ 64 <416000000>;
+		opp-microvolt = <650000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-520000000 {
+		opp-hz = /bits/ 64 <520000000>;
+		opp-microvolt = <662500>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-624000000 {
+		opp-hz = /bits/ 64 <624000000>;
+		opp-microvolt = <662500>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-728000000 {
+		opp-hz = /bits/ 64 <728000000>;
+		opp-microvolt = <675000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-832000000 {
+		opp-hz = /bits/ 64 <832000000>;
+		opp-microvolt = <706250>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-936000000 {
+		opp-hz = /bits/ 64 <936000000>;
+		opp-microvolt = <725000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1040000000 {
+		opp-hz = /bits/ 64 <1040000000>;
+		opp-microvolt = <750000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1144000000 {
+		opp-hz = /bits/ 64 <1144000000>;
+		opp-microvolt = <775000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1248000000 {
+		opp-hz = /bits/ 64 <1248000000>;
+		opp-microvolt = <793750>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1352000000 {
+		opp-hz = /bits/ 64 <1352000000>;
+		opp-microvolt = <818750>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1456000000 {
+		opp-hz = /bits/ 64 <1456000000>;
+		opp-microvolt = <843750>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1560000000 {
+		opp-hz = /bits/ 64 <1560000000>;
+		opp-microvolt = <875000>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1664000000 {
+		opp-hz = /bits/ 64 <1664000000>;
+		opp-microvolt = <906250>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1768000000 {
+		opp-hz = /bits/ 64 <1768000000>;
+		opp-microvolt = <937500>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1872000000 {
+		opp-hz = /bits/ 64 <1872000000>;
+		opp-microvolt = <962500>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-1976000000 {
+		opp-hz = /bits/ 64 <1976000000>;
+		opp-microvolt = <987500>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-2080000000 {
+		opp-hz = /bits/ 64 <2080000000>;
+		opp-microvolt = <1018750>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-2184000000 {
+		opp-hz = /bits/ 64 <2184000000>;
+		opp-microvolt = <1043750>;
+		clock-latency-ns = <100000>;
+	};
+
+	opp-2288000000 {
+		opp-hz = /bits/ 64 <2288000000>;
+		opp-microvolt = <1081250>;
+		clock-latency-ns = <100000>;
+	};
+};
+
 &hsi2c_1 {
 	status = "okay";
 
