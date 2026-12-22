@@ -133,6 +133,7 @@ enum soc_type {
 	SOC_ARCH_EXYNOS5420_TRIMINFO,
 	SOC_ARCH_EXYNOS5433,
 	SOC_ARCH_EXYNOS7,
+	SOC_ARCH_EXYNOS8890,
 };
 
 /**
@@ -199,6 +200,13 @@ struct exynos_tmu_data {
 	void (*tmu_clear_irqs)(struct exynos_tmu_data *data);
 };
 
+/* Exynos8890 TMUs use the Exynos7 register layout */
+static bool exynos_tmu_is_exynos7(struct exynos_tmu_data *data)
+{
+	return data->soc == SOC_ARCH_EXYNOS7 ||
+	       data->soc == SOC_ARCH_EXYNOS8890;
+}
+
 /*
  * TMU treats temperature as a mapped temperature code.
  * The temperature is converted differently depending on the calibration type.
@@ -232,7 +240,7 @@ static int code_to_temp(struct exynos_tmu_data *data, u16 temp_code)
 static void sanitize_temp_error(struct exynos_tmu_data *data, u32 trim_info)
 {
 	u16 tmu_temp_mask =
-		(data->soc == SOC_ARCH_EXYNOS7) ? EXYNOS7_TMU_TEMP_MASK
+		exynos_tmu_is_exynos7(data) ? EXYNOS7_TMU_TEMP_MASK
 						: EXYNOS_TMU_TEMP_MASK;
 
 	data->temp_error1 = trim_info & tmu_temp_mask;
@@ -355,7 +363,7 @@ static void exynos_tmu_update_temp(struct exynos_tmu_data *data, int reg_off,
 	u32 th;
 
 	tmu_temp_mask =
-		(data->soc == SOC_ARCH_EXYNOS7) ? EXYNOS7_TMU_TEMP_MASK
+		exynos_tmu_is_exynos7(data) ? EXYNOS7_TMU_TEMP_MASK
 						: EXYNOS_TMU_TEMP_MASK;
 
 	th = readl(data->base + reg_off);
@@ -582,6 +590,41 @@ static void exynos7_tmu_initialize(struct platform_device *pdev)
 	sanitize_temp_error(data, trim_info);
 }
 
+#define EXYNOS8890_TMU_REG_TRIMINFO1		0x4
+#define EXYNOS8890_TRIMINFO_85_SHIFT		9
+#define EXYNOS8890_TRIMINFO_CALIB_SEL		BIT(23)
+#define EXYNOS8890_TRIMINFO_VREF_SHIFT		18
+#define EXYNOS8890_TRIMINFO_VREF_MASK		0x1f
+#define EXYNOS8890_TRIMINFO1_SLOPE_SHIFT	18
+#define EXYNOS8890_TRIMINFO1_SLOPE_MASK		0xf
+
+static void exynos8890_tmu_initialize(struct platform_device *pdev)
+{
+	struct exynos_tmu_data *data = platform_get_drvdata(pdev);
+	u32 trim_info = readl(data->base + EXYNOS_TMU_REG_TRIMINFO);
+	u32 trim_info1 = readl(data->base + EXYNOS8890_TMU_REG_TRIMINFO1);
+
+	/* The reference voltage and slope are trimmed per chip */
+	data->reference_voltage = (trim_info >> EXYNOS8890_TRIMINFO_VREF_SHIFT) &
+				  EXYNOS8890_TRIMINFO_VREF_MASK;
+	data->gain = (trim_info1 >> EXYNOS8890_TRIMINFO1_SLOPE_SHIFT) &
+		     EXYNOS8890_TRIMINFO1_SLOPE_MASK;
+
+	data->temp_error1 = trim_info & EXYNOS7_TMU_TEMP_MASK;
+	data->temp_error2 = (trim_info >> EXYNOS8890_TRIMINFO_85_SHIFT) &
+			    EXYNOS7_TMU_TEMP_MASK;
+
+	if ((trim_info & EXYNOS8890_TRIMINFO_CALIB_SEL) &&
+	    data->temp_error1 >= data->min_efuse_value &&
+	    data->temp_error1 <= data->max_efuse_value &&
+	    data->temp_error2 > data->temp_error1) {
+		data->cal_type = TYPE_TWO_POINT_TRIMMING;
+	} else {
+		data->cal_type = TYPE_ONE_POINT_TRIMMING;
+		sanitize_temp_error(data, trim_info);
+	}
+}
+
 static void exynos4210_tmu_control(struct platform_device *pdev, bool on)
 {
 	struct exynos_tmu_data *data = platform_get_drvdata(pdev);
@@ -671,7 +714,7 @@ static u32 get_emul_con_reg(struct exynos_tmu_data *data, unsigned int val,
 
 		val &= ~(EXYNOS_EMUL_TIME_MASK << EXYNOS_EMUL_TIME_SHIFT);
 		val |= (EXYNOS_EMUL_TIME << EXYNOS_EMUL_TIME_SHIFT);
-		if (data->soc == SOC_ARCH_EXYNOS7) {
+		if (exynos_tmu_is_exynos7(data)) {
 			val &= ~(EXYNOS7_EMUL_DATA_MASK <<
 				EXYNOS7_EMUL_DATA_SHIFT);
 			val |= (temp_to_code(data, temp) <<
@@ -701,7 +744,7 @@ static void exynos4412_tmu_set_emulation(struct exynos_tmu_data *data,
 		emul_con = EXYNOS5260_EMUL_CON;
 	else if (data->soc == SOC_ARCH_EXYNOS5433)
 		emul_con = EXYNOS5433_TMU_EMUL_CON;
-	else if (data->soc == SOC_ARCH_EXYNOS7)
+	else if (exynos_tmu_is_exynos7(data))
 		emul_con = EXYNOS7_TMU_REG_EMUL_CON;
 	else
 		emul_con = EXYNOS_EMUL_CON;
@@ -782,7 +825,7 @@ static void exynos4210_tmu_clear_irqs(struct exynos_tmu_data *data)
 	if (data->soc == SOC_ARCH_EXYNOS5260) {
 		tmu_intstat = EXYNOS5260_TMU_REG_INTSTAT;
 		tmu_intclear = EXYNOS5260_TMU_REG_INTCLEAR;
-	} else if (data->soc == SOC_ARCH_EXYNOS7) {
+	} else if (exynos_tmu_is_exynos7(data)) {
 		tmu_intstat = EXYNOS7_TMU_REG_INTPEND;
 		tmu_intclear = EXYNOS7_TMU_REG_INTPEND;
 	} else if (data->soc == SOC_ARCH_EXYNOS5433) {
@@ -833,6 +876,9 @@ static const struct of_device_id exynos_tmu_match[] = {
 	}, {
 		.compatible = "samsung,exynos7-tmu",
 		.data = (const void *)SOC_ARCH_EXYNOS7,
+	}, {
+		.compatible = "samsung,exynos8890-tmu",
+		.data = (const void *)SOC_ARCH_EXYNOS8890,
 	},
 	{ },
 };
@@ -929,6 +975,7 @@ static int exynos_map_dt_data(struct platform_device *pdev)
 		data->max_efuse_value = 150;
 		break;
 	case SOC_ARCH_EXYNOS7:
+	case SOC_ARCH_EXYNOS8890:
 		data->tmu_set_low_temp = exynos7_tmu_set_low_temp;
 		data->tmu_set_high_temp = exynos7_tmu_set_high_temp;
 		data->tmu_disable_low = exynos7_tmu_disable_low;
@@ -944,6 +991,8 @@ static int exynos_map_dt_data(struct platform_device *pdev)
 		data->efuse_value = 75;
 		data->min_efuse_value = 15;
 		data->max_efuse_value = 100;
+		if (data->soc == SOC_ARCH_EXYNOS8890)
+			data->tmu_initialize = exynos8890_tmu_initialize;
 		break;
 	default:
 		dev_err(&pdev->dev, "Platform not supported\n");
@@ -1062,6 +1111,7 @@ static int exynos_tmu_probe(struct platform_device *pdev)
 	switch (data->soc) {
 	case SOC_ARCH_EXYNOS5433:
 	case SOC_ARCH_EXYNOS7:
+	case SOC_ARCH_EXYNOS8890:
 		data->sclk = devm_clk_get(dev, "tmu_sclk");
 		if (IS_ERR(data->sclk)) {
 			ret = dev_err_probe(dev, PTR_ERR(data->sclk), "Failed to get sclk\n");
