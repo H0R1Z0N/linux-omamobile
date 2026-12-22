@@ -502,7 +502,7 @@
 	charger: charger@69 {
 		compatible = "maxim,max77854-charger";
 		reg = <0x69>;
-		/* below stock 1.8 A: battery temperature is not monitored yet */
-		maxim,dcp-input-current-limit-microamp = <1500000>;
+		/* stock limit; the battery thermal zone watches the cell */
+		maxim,dcp-input-current-limit-microamp = <1800000>;
 	};
 };
