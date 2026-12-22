@@ -16,6 +16,7 @@
 #include <linux/i2c.h>
 #include <linux/delay.h>
 #include <linux/interrupt.h>
+#include <linux/iio/consumer.h>
 #include <linux/platform_device.h>
 #include <linux/pm.h>
 #include <linux/power_supply.h>
@@ -138,6 +139,7 @@ struct max17042_chip {
 	enum max170xx_chip_type chip_type;
 	struct max17042_config_data *config_data;
 	struct max77759_fg_model *m5_model;
+	struct iio_channel *temp_chan;	/* external battery thermistor */
 	struct delayed_work work;
 	int    irq;
 	int    task_period;
@@ -194,6 +196,23 @@ static int max17042_get_temperature(struct max17042_chip *chip, int *temp)
 	int ret;
 	u32 data;
 	struct regmap *map = chip->regmap;
+
+	/*
+	 * With an external thermistor the gauge runs with Config.TEX set and
+	 * expects the host to write the battery temperature for its own
+	 * compensation: report it and keep the gauge up to date.
+	 */
+	if (chip->temp_chan) {
+		int mdegc;
+
+		ret = iio_read_channel_processed(chip->temp_chan, &mdegc);
+		if (ret < 0)
+			return ret;
+		regmap_write(map, MAX17042_TEMP,
+			     (u16)(s16)DIV_ROUND_CLOSEST(mdegc * 256, 1000));
+		*temp = DIV_ROUND_CLOSEST(mdegc, 100);
+		return 0;
+	}
 
 	ret = regmap_read(map, MAX17042_TEMP, &data);
 	if (ret < 0)
@@ -1993,6 +2012,14 @@ static int max17042_probe(struct i2c_client *client, struct device *dev, int irq
 
 	chip->dev = dev;
 	chip->chip_type = chip_type;
+
+	chip->temp_chan = devm_iio_channel_get(dev, "temp");
+	if (IS_ERR(chip->temp_chan)) {
+		ret = PTR_ERR(chip->temp_chan);
+		if (ret != -ENODEV)
+			return dev_err_probe(dev, ret, "temp channel\n");
+		chip->temp_chan = NULL;
+	}
 
 	if (chip->chip_type == MAXIM_DEVICE_TYPE_MAX77759)
 		regmap_config = &max77759_fg_regmap_cfg;
