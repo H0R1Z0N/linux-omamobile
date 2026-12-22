@@ -270,6 +270,19 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 
+		hsi2c_0: i2c@10550000 {
+			compatible = "samsung,exynos8890-hsi2c",
+				     "samsung,exynos8895-hsi2c";
+			reg = <0x10550000 0x1000>;
+			interrupts = <GIC_SPI 340 IRQ_TYPE_LEVEL_HIGH>;
+			/* no CMU driver yet; S-Boot leaves the bus clocked and pinned */
+			clocks = <&oscclk>;
+			clock-names = "hsi2c";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		pmu_system_controller: system-controller@105c0000 {
 			compatible = "samsung,exynos8890-pmu",
 				     "samsung,exynos7-pmu", "syscon";
