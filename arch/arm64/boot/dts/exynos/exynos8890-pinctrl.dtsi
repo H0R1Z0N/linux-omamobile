@@ -215,6 +215,18 @@
 		#interrupt-cells = <2>;
 	};
 
+	uart1_bus: uart1-bus-pins {
+		samsung,pins = "gpe0-3", "gpe0-2", "gpe0-1", "gpe0-0";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+	};
+
+	bt_en_pin: bt-en-pins {
+		samsung,pins = "gpj1-7";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_OUTPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+	};
+
 	pcie0_clkreq: pcie0-clkreq-pins {
 		samsung,pins = "gpj1-0";
 		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;

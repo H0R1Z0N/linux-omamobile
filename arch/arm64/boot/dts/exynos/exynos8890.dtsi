@@ -19,6 +19,7 @@
 	aliases {
 		pinctrl8 = &pinctrl_peric0;
 		pinctrl9 = &pinctrl_peric1;
+		serial1 = &serial_1;
 	};
 
 	/*
@@ -45,6 +46,14 @@
 		#clock-cells = <0>;
 		clock-output-names = "sclk_ufsunipro20";
 		clock-frequency = <168000000>;
+	};
+
+	/* BUS0_PLL 1056 MHz / 2 / 4, as the bootloader leaves CMU_TOP */
+	clk_uart1: clock-uart1 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "sclk_uart1";
+		clock-frequency = <132000000>;
 	};
 
 	cpus {
@@ -394,6 +403,20 @@
 			/* no CMU driver yet: the bootloader leaves PERIC0's bus clock on */
 			clocks = <&oscclk>;
 			clock-names = "pclk";
+		};
+
+		/* UART1, wired to the Bluetooth chip on herolte */
+		serial_1: serial@14c20000 {
+			compatible = "samsung,exynos8890-uart",
+				     "samsung,exynos8895-uart";
+			reg = <0x14c20000 0x100>;
+			interrupts = <GIC_SPI 432 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&oscclk>, <&clk_uart1>;
+			clock-names = "uart", "clk_uart_baud0";
+			pinctrl-0 = <&uart1_bus>;
+			pinctrl-names = "default";
+			samsung,uart-fifosize = <256>;
+			status = "disabled";
 		};
 
 		pinctrl_peric1: pinctrl@14cc0000 {

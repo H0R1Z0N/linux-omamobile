@@ -187,6 +187,18 @@
 	status = "okay";
 };
 
+&serial_1 {
+	status = "okay";
+
+	bluetooth {
+		compatible = "brcm,bcm4359-bt";
+		shutdown-gpios = <&gpj1 7 GPIO_ACTIVE_HIGH>;
+		max-speed = <3000000>;
+		pinctrl-0 = <&bt_en_pin>;
+		pinctrl-names = "default";
+	};
+};
+
 &pcie0 {
 	/* BCM4359 Wi-Fi: WL_REG_ON is gpj1-3, PERST# gpj1-2 */
 	vpcie-supply = <&wlan_en>;
