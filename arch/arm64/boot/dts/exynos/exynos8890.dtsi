@@ -18,6 +18,7 @@
 
 	aliases {
 		pinctrl8 = &pinctrl_peric0;
+		pinctrl9 = &pinctrl_peric1;
 	};
 
 	/*
@@ -381,6 +382,47 @@
 			/* no CMU driver yet: the bootloader leaves PERIC0's bus clock on */
 			clocks = <&oscclk>;
 			clock-names = "pclk";
+		};
+
+		pinctrl_peric1: pinctrl@14cc0000 {
+			compatible = "samsung,exynos8890-pinctrl";
+			reg = <0x14cc0000 0x1000>;
+			interrupts = <GIC_SPI 460 IRQ_TYPE_LEVEL_HIGH>;
+			/* no CMU driver yet: the bootloader leaves PERIC1's bus clock on */
+			clocks = <&oscclk>;
+			clock-names = "pclk";
+		};
+
+		/*
+		 * PCIe channel 0 (Wi-Fi). No CMU driver yet: the FSYS1 bus clocks
+		 * are left running and the driver switches the PHY clock muxes.
+		 */
+		pcie0: pcie@157a0000 {
+			compatible = "samsung,exynos8890-pcie";
+			reg = <0x157a0000 0x1000>,
+			      <0x15660000 0x1000>,
+			      <0x15630000 0x1000>,
+			      <0x156f0000 0x200>,
+			      <0x15601044 0x10>,
+			      <0x156e0000 0x1000>,
+			      <0x1c000000 0x100000>;
+			reg-names = "dbi", "elbi", "phy", "pcs", "sysreg", "cmu",
+				    "config";
+			interrupts = <GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH>;
+			#interrupt-cells = <1>;
+			interrupt-map-mask = <0 0 0 0>;
+			interrupt-map = <0 0 0 0 &gic GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH>;
+			#address-cells = <3>;
+			#size-cells = <2>;
+			device_type = "pci";
+			ranges = <0x81000000 0 0x00000000 0x1c100000 0 0x00010000>,
+				 <0x82000000 0 0x1c200000 0x1c200000 0 0x01e00000>;
+			bus-range = <0x00 0xff>;
+			num-lanes = <1>;
+			samsung,pmu-syscon = <&pmu_system_controller>;
+			pinctrl-0 = <&pcie0_clkreq>;
+			pinctrl-names = "default";
+			status = "disabled";
 		};
 
 		/* bring-up: unmask TE trigger so simplefb reaches the panel */

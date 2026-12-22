@@ -5,11 +5,25 @@
 
 /dts-v1/;
 #include "exynos8890.dtsi"
+#include <dt-bindings/gpio/gpio.h>
 
 / {
 	model = "Samsung Galaxy S7 (SM-G930)";
 	compatible = "samsung,herolte", "samsung,exynos8890";
 	chassis-type = "handset";
+
+	wlan_en: regulator-wlan-en {
+		compatible = "regulator-fixed";
+		regulator-name = "wlan_en";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&gpj1 3 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		/* BCM4359 power-up before PERST# is released */
+		startup-delay-us = <200000>;
+		pinctrl-0 = <&wlan_en_pin>;
+		pinctrl-names = "default";
+	};
 
 	chosen {
 		#address-cells = <2>;
@@ -109,6 +123,13 @@
 };
 
 &ufs_phy {
+	status = "okay";
+};
+
+&pcie0 {
+	/* BCM4359 Wi-Fi: WL_REG_ON is gpj1-3, PERST# gpj1-2 */
+	vpcie-supply = <&wlan_en>;
+	reset-gpios = <&gpj1 2 GPIO_ACTIVE_LOW>;
 	status = "okay";
 };
 
