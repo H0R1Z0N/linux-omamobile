@@ -74,6 +74,7 @@
 #include <linux/mm.h>
 #include <linux/cpu.h>
 #include <linux/kasan.h>
+#include <linux/of.h>
 #include <linux/percpu.h>
 #include <linux/sched/isolation.h>
 
@@ -3717,8 +3718,25 @@ static void verify_local_cpu_caps(u16 scope_mask)
 			 * Check if the CPU has this capability if it isn't
 			 * safe to have when the system doesn't.
 			 */
-			if (cpu_has_cap && !cpucap_late_cpu_permitted(caps))
+			if (cpu_has_cap && !cpucap_late_cpu_permitted(caps)) {
+				/*
+				 * herolte (local hack): the Mongoose cores come
+				 * online after boot and need Spectre workarounds
+				 * the Cortex-A53 boot cluster does not. Run them
+				 * unmitigated (mitigations=off) instead of
+				 * refusing them.
+				 */
+				if (of_machine_is_compatible("samsung,herolte") &&
+				    (caps->capability == ARM64_SPECTRE_V2 ||
+				     caps->capability == ARM64_SPECTRE_V3A ||
+				     caps->capability == ARM64_SPECTRE_V4 ||
+				     caps->capability == ARM64_SPECTRE_BHB)) {
+					pr_warn("CPU%d: %s not mitigated (herolte late CPU)\n",
+						smp_processor_id(), caps->desc);
+					continue;
+				}
 				break;
+			}
 		}
 	}
 
