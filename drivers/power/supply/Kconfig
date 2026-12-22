@@ -657,6 +657,14 @@ config CHARGER_MAX77650
 	  Say Y to enable support for the battery charger control of MAX77650
 	  PMICs.
 
+config CHARGER_MAX77854
+	tristate "Maxim MAX77854 charger"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Charger status and input current limit of the Maxim MAX77854
+	  PMIC used in the Samsung Galaxy S7.
+
 config CHARGER_MAX77693
 	tristate "Maxim MAX77693 battery charger driver"
 	depends on MFD_MAX77693
