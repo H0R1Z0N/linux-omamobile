@@ -29,6 +29,12 @@ static unsigned int sec_mux_map[] = {
 	0,
 };
 
+/* MSM8974 (krait-cc-v2) has the two inputs the other way round */
+static unsigned int sec_mux_map_v2[] = {
+	0,
+	2,
+};
+
 static unsigned int pri_mux_map[] = {
 	1,
 	2,
@@ -166,7 +172,7 @@ krait_add_sec_mux(struct device *dev, int id, const char *s,
 	mux->lpl = id >= 0;
 	mux->mask = 0x3;
 	mux->shift = 2;
-	mux->parent_map = sec_mux_map;
+	mux->parent_map = unique_aux ? sec_mux_map : sec_mux_map_v2;
 	mux->hw.init = &init;
 	mux->safe_sel = 0;
 
@@ -191,7 +197,9 @@ krait_add_sec_mux(struct device *dev, int id, const char *s,
 		sec_mux_list[1].fw_name = parent_name;
 		sec_mux_list[1].name = parent_name;
 	} else {
-		sec_mux_list[1].name = "apu_aux";
+		sec_mux_list[1].name = "acpu_aux";
+		/* Match by name only: index 0 would be the first HFPLL in DT */
+		sec_mux_list[1].index = -1;
 	}
 
 	ret = devm_clk_hw_register(dev, &mux->hw);
@@ -413,6 +421,8 @@ static int krait_cc_probe(struct platform_device *pdev)
 	}
 	clk_set_rate(clks[l2_mux], aux_rate);
 	clk_set_rate(clks[l2_mux], 2);
+	if (!unique_aux)
+		clk_set_rate(clks[l2_mux], 300000000);
 	clk_set_rate(clks[l2_mux], cur_rate);
 	pr_info("L2 @ %lu KHz\n", clk_get_rate(clks[l2_mux]) / 1000);
 	for_each_possible_cpu(cpu) {
@@ -425,6 +435,9 @@ static int krait_cc_probe(struct platform_device *pdev)
 
 		clk_set_rate(clk, aux_rate);
 		clk_set_rate(clk, 2);
+		/* Leave the secondary mux on the aux clock, not on QSB */
+		if (!unique_aux)
+			clk_set_rate(clk, 300000000);
 		clk_set_rate(clk, cur_rate);
 		pr_info("CPU%d @ %lu KHz\n", cpu, clk_get_rate(clk) / 1000);
 	}
