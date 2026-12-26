@@ -111,6 +111,13 @@ static bool a3xx_me_init(struct msm_gpu *gpu)
 	return a3xx_idle(gpu);
 }
 
+static void a3xx_soft_reset(struct msm_gpu *gpu)
+{
+	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 1);
+	gpu_read(gpu, REG_A3XX_RBBM_SW_RESET_CMD);
+	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 0);
+}
+
 static int a3xx_hw_init(struct msm_gpu *gpu)
 {
 	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
@@ -119,6 +126,16 @@ static int a3xx_hw_init(struct msm_gpu *gpu)
 	int i, ret;
 
 	DBG("%s", gpu->name);
+
+	/*
+	 * A330 sometimes comes out of power collapse in a bad state: the CP
+	 * reads the first job, but the VPC stays busy forever. Start from a
+	 * clean state.
+	 */
+	if (adreno_is_a330(adreno_gpu)) {
+		a3xx_soft_reset(gpu);
+		gpu_read(gpu, REG_A3XX_RBBM_SW_RESET_CMD);
+	}
 
 	if (adreno_is_a305(adreno_gpu)) {
 		/* Set up 16 deep read/write request queues: */
@@ -374,9 +391,7 @@ static void a3xx_recover(struct msm_gpu *gpu)
 	if (hang_debug)
 		a3xx_dump(gpu);
 
-	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 1);
-	gpu_read(gpu, REG_A3XX_RBBM_SW_RESET_CMD);
-	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 0);
+	a3xx_soft_reset(gpu);
 	adreno_recover(gpu);
 }
 
