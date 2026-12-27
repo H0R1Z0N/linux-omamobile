@@ -1230,7 +1230,8 @@
 			      <0x01b31000 0x500>,
 			      <0x01b00020 0x10>,
 			      <0x01b10000 0x1000>,
-			      <0x01b14000 0x1000>;
+			      <0x01b14000 0x1000>,
+			      <0x01b40000 0x200>;
 			reg-names = "csiphy0",
 				    "csiphy0_clk_mux",
 				    "csiphy1",
@@ -1241,7 +1242,8 @@
 				    "ispif",
 				    "csi_clk_mux",
 				    "vfe0",
-				    "vfe1";
+				    "vfe1",
+				    "vfe0_vbif";
 			interrupts = <GIC_SPI 78 IRQ_TYPE_EDGE_RISING>,
 				     <GIC_SPI 79 IRQ_TYPE_EDGE_RISING>,
 				     <GIC_SPI 51 IRQ_TYPE_EDGE_RISING>,

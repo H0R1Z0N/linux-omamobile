@@ -59,6 +59,7 @@
 #define VFE_0_IRQ_MASK_1_VIOLATION			BIT(7)
 #define VFE_0_IRQ_MASK_1_BUS_BDG_HALT_ACK		BIT(8)
 #define VFE_0_IRQ_MASK_1_IMAGE_MASTER_n_BUS_OVERFLOW(n)	BIT((n) + 9)
+#define VFE_0_IRQ_MASK_1_IMAGE_MASTER_n_BUS_OVERFLOW_ALL	GENMASK(15, 9)
 #define VFE_0_IRQ_MASK_1_RDIn_SOF(n)			BIT((n) + 29)
 
 #define VFE_0_IRQ_CLEAR_0		0x030
@@ -902,6 +903,18 @@ static irqreturn_t vfe_isr(int irq, void *dev)
 
 	if (value0 & VFE_0_IRQ_STATUS_0_RESET_ACK)
 		vfe->isr_ops.reset_ack(vfe);
+
+	/*
+	 * A write master bus overflow stays asserted and would fire forever:
+	 * report it and mask it until the line is enabled again.
+	 */
+	if (value1 & VFE_0_IRQ_MASK_1_IMAGE_MASTER_n_BUS_OVERFLOW_ALL) {
+		dev_err_ratelimited(vfe->camss->dev,
+				    "VFE%d: write master bus overflow 0x%08x\n",
+				    vfe->id, value1);
+		vfe_reg_clr(vfe, VFE_0_IRQ_MASK_1,
+			    value1 & VFE_0_IRQ_MASK_1_IMAGE_MASTER_n_BUS_OVERFLOW_ALL);
+	}
 
 	if (value1 & VFE_0_IRQ_STATUS_1_VIOLATION)
 		vfe->res->hw_ops->violation_read(vfe);

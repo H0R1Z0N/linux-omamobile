@@ -290,6 +290,7 @@ static u32 vfe_src_pad_code(struct vfe_line *line, u32 sink_code,
 
 	switch (vfe->camss->res->version) {
 	case CAMSS_8x16:
+	case CAMSS_8x17:
 	case CAMSS_8x39:
 	case CAMSS_8x53:
 		switch (sink_code) {
@@ -878,7 +879,11 @@ void vfe_isr_reset_ack(struct vfe_device *vfe)
  */
 void vfe_pm_domain_off(struct vfe_device *vfe)
 {
-	if (!vfe->genpd)
+	if (!vfe->genpd || !vfe->genpd_link)
+		return;
+
+	/* the ISPIF reset and the VFE itself both hold the domain */
+	if (--vfe->genpd_refcount)
 		return;
 
 	device_link_del(vfe->genpd_link);
@@ -896,6 +901,11 @@ int vfe_pm_domain_on(struct vfe_device *vfe)
 	if (!vfe->genpd)
 		return 0;
 
+	if (vfe->genpd_link) {
+		vfe->genpd_refcount++;
+		return 0;
+	}
+
 	vfe->genpd_link = device_link_add(camss->dev, vfe->genpd,
 					  DL_FLAG_STATELESS |
 					  DL_FLAG_PM_RUNTIME |
@@ -903,6 +913,7 @@ int vfe_pm_domain_on(struct vfe_device *vfe)
 	if (!vfe->genpd_link)
 		return -EINVAL;
 
+	vfe->genpd_refcount = 1;
 	return 0;
 }
 
@@ -978,6 +989,12 @@ static int vfe_set_clock_rates(struct vfe_device *vfe)
 								   l->nformats,
 								   l->fmt[MSM_VFE_PAD_SINK].code);
 					tmp = pixel_clock[j] * bpp / 64;
+					/*
+					 * MSM8917: the 13 MP RDI stream overflows the write
+					 * master at the 64 bits per clock estimate; double it.
+					 */
+					if (vfe->camss->res->version == CAMSS_8x17)
+						tmp *= 2;
 				}
 
 				if (min_rate < tmp)
@@ -1059,6 +1076,12 @@ static int vfe_check_clock_rates(struct vfe_device *vfe)
 								   l->nformats,
 								   l->fmt[MSM_VFE_PAD_SINK].code);
 					tmp = pixel_clock[j] * bpp / 64;
+					/*
+					 * MSM8917: the 13 MP RDI stream overflows the write
+					 * master at the 64 bits per clock estimate; double it.
+					 */
+					if (vfe->camss->res->version == CAMSS_8x17)
+						tmp *= 2;
 				}
 
 				if (min_rate < tmp)
