@@ -113,9 +113,15 @@ static bool a3xx_me_init(struct msm_gpu *gpu)
 
 static void a3xx_soft_reset(struct msm_gpu *gpu)
 {
+	struct msm_gpu_devfreq *df = &gpu->devfreq;
+
+	mutex_lock(&df->lock);
 	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 1);
 	gpu_read(gpu, REG_A3XX_RBBM_SW_RESET_CMD);
 	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 0);
+	/* This also clears the counter that a3xx_gpu_busy() reads */
+	df->busy_cycles = 0;
+	mutex_unlock(&df->lock);
 }
 
 static int a3xx_hw_init(struct msm_gpu *gpu)
