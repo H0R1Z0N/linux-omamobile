@@ -16,7 +16,9 @@
 	interrupt-parent = <&gic>;
 
 	aliases {
+		pinctrl5 = &pinctrl_fsys0;
 		pinctrl8 = &pinctrl_peric0;
+		pinctrl9 = &pinctrl_peric1;
 	};
 
 	/*
@@ -161,6 +163,29 @@
 			clock-names = "pclk";
 		};
 
+		/*
+		 * Fingerprint sensor GPIOs (M5). The fp sensor on spi_4 (secure-mode)
+		 * is powered/reset/IRQ'd from the normal world: reset gpi1-3 lives in
+		 * FSYS0, LDO power gpe3-0 and vendor-detect gpe3-2 in PERIC1. The IRQ
+		 * (gpa1-3, ALIVE) and SPI-clk pins (gpf3, ESE) are added later.
+		 */
+		pinctrl_fsys0: pinctrl@10e60000 {
+			compatible = "samsung,exynos8890-pinctrl";
+			reg = <0x10e60000 0x1000>;
+			interrupts = <GIC_SPI 212 IRQ_TYPE_LEVEL_HIGH>;
+			/* no CMU driver yet: the bootloader leaves FSYS0's bus clock on */
+			clocks = <&oscclk>;
+			clock-names = "pclk";
+		};
+
+		pinctrl_peric1: pinctrl@14cc0000 {
+			compatible = "samsung,exynos8890-pinctrl";
+			reg = <0x14cc0000 0x1000>;
+			interrupts = <GIC_SPI 460 IRQ_TYPE_LEVEL_HIGH>;
+			/* no CMU driver yet: the bootloader leaves PERIC1's bus clock on */
+			clocks = <&oscclk>;
+			clock-names = "pclk";
+		};
 		usbdrd: usb@15400000 {
 			compatible = "samsung,exynos8890-dwusb3",
 				     "samsung,exynos7-dwusb3";
