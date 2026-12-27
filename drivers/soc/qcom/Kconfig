@@ -372,3 +372,11 @@ config QCOM_MEMSHARE_QMI_SERVICE
 	  This service provides additional memory regions on request from
 	  remote processors. On some platforms it is used for GPS by
 	  the location service in the modem subsystem.
+
+config QCOM_MMI_UNIT_INFO
+	tristate "Motorola mmi_unit_info SMEM item"
+	depends on QCOM_SMEM
+	help
+	  Publishes the SMEM item that the modem firmware of Motorola phones
+	  reads at boot. Without it the radio stays off. It must be loaded
+	  before the modem starts.

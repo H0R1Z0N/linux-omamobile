@@ -47,3 +47,4 @@ obj-$(CONFIG_QCOM_MEMSHARE_QMI_SERVICE) += qcom_memshare.o
 qcom_memshare-y := memshare.o memshare_qmi_msg.o
 obj-$(CONFIG_QCOM_SNS_REG)	+= qcom_sns_reg.o
 obj-$(CONFIG_QCOM_PMIC_SEC_WRITE)	+= pmic-sec-write.o
+obj-$(CONFIG_QCOM_MMI_UNIT_INFO)	+= mmi_unit_info.o
