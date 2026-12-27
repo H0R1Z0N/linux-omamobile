@@ -96,15 +96,22 @@ static int jeter_tianma_prepare(struct drm_panel *panel)
 	return 0;
 }
 
-static int jeter_tianma_unprepare(struct drm_panel *panel)
+/* The DSI host only sends commands between video frames, so do it while the video still runs */
+static int jeter_tianma_disable(struct drm_panel *panel)
 {
 	struct jeter_tianma *ctx = to_jeter_tianma(panel);
-	struct device *dev = &ctx->dsi->dev;
 	int ret;
 
 	ret = jeter_tianma_off(ctx);
 	if (ret < 0)
-		dev_err(dev, "Failed to un-initialize panel: %d\n", ret);
+		dev_err(&ctx->dsi->dev, "Failed to un-initialize panel: %d\n", ret);
+
+	return 0;
+}
+
+static int jeter_tianma_unprepare(struct drm_panel *panel)
+{
+	struct jeter_tianma *ctx = to_jeter_tianma(panel);
 
 	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
 
@@ -134,6 +141,7 @@ static int jeter_tianma_get_modes(struct drm_panel *panel,
 
 static const struct drm_panel_funcs jeter_tianma_panel_funcs = {
 	.prepare = jeter_tianma_prepare,
+	.disable = jeter_tianma_disable,
 	.unprepare = jeter_tianma_unprepare,
 	.get_modes = jeter_tianma_get_modes,
 };
