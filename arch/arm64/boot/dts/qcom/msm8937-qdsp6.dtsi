@@ -75,6 +75,25 @@
 			sound-dai = <&q6voicedai VOICEMMODE1>;
 		};
 	};
+
+	/* Last, so the PCM numbers above do not move */
+	mm5-dai-link {
+		link-name = "MultiMedia5";
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA5>;
+		};
+	};
+
+	internal-fm-dai-link {
+		link-name = "Internal FM";
+		cpu {
+			sound-dai = <&q6afedai INTERNAL_FM_TX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+	};
 };
 
 &tlmm {

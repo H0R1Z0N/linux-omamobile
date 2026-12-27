@@ -2175,6 +2175,11 @@
 								direction = <Q6ASM_DAI_RX>;
 								is-compress-dai;
 							};
+
+							dai@4 {
+								reg = <4>;
+								direction = <Q6ASM_DAI_TX>;
+							};
 						};
 					};
 

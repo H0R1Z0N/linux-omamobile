@@ -547,6 +547,18 @@ static struct snd_soc_dai_driver q6dsp_audio_fe_dais[] = {
 		},
 		.id = SENARY_MI2S_TX,
 		.name = "SEN_MI2S_TX",
+	}, {
+		.capture = {
+			.stream_name = "Internal FM Capture",
+			.rates = SNDRV_PCM_RATE_48000,
+			.formats = SNDRV_PCM_FMTBIT_S16_LE,
+			.channels_min = 1,
+			.channels_max = 2,
+			.rate_min =     48000,
+			.rate_max =     48000,
+		},
+		.id = INTERNAL_FM_TX,
+		.name = "INTERNAL_FM_TX",
 	},
 	Q6AFE_MI2S_RX_DAI("LPI RX0", LPI_MI2S_RX_0),
 	Q6AFE_MI2S_RX_DAI("LPI RX1", LPI_MI2S_RX_1),
@@ -727,6 +739,9 @@ struct snd_soc_dai_driver *q6dsp_audio_ports_set_config(struct device *dev,
 			break;
 		case USB_RX:
 			q6dsp_audio_fe_dais[i].ops = cfg->q6usb_ops;
+			break;
+		case INTERNAL_FM_TX:
+			q6dsp_audio_fe_dais[i].ops = cfg->q6fm_ops;
 			break;
 		default:
 			break;

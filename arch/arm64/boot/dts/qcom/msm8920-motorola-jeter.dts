@@ -514,6 +514,7 @@
 		"MM_DL3", "MultiMedia3 Playback",
 		"MM_DL4", "MultiMedia4 Playback",
 		"MultiMedia2 Capture", "MM_UL2",
+		"MultiMedia5 Capture", "MM_UL5",
 		"Receiver IN1", "Amp OUT",
 		"Receiver IN2", "EAR";
 	aux-devs = <&receiver_mux>;
