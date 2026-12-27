@@ -17,6 +17,7 @@
 	interrupt-parent = <&gic>;
 
 	aliases {
+		pinctrl5 = &pinctrl_fsys0;
 		pinctrl8 = &pinctrl_peric0;
 		pinctrl9 = &pinctrl_peric1;
 		serial1 = &serial_1;
@@ -338,6 +339,15 @@
 			compatible = "samsung,exynos8890-pmu",
 				     "samsung,exynos7-pmu", "syscon";
 			reg = <0x105c0000 0x10000>;
+		};
+
+		pinctrl_fsys0: pinctrl@10e60000 {
+			compatible = "samsung,exynos8890-pinctrl";
+			reg = <0x10e60000 0x1000>;
+			interrupts = <GIC_SPI 212 IRQ_TYPE_LEVEL_HIGH>;
+			/* no CMU driver yet: the bootloader leaves FSYS0's bus clock on */
+			clocks = <&oscclk>;
+			clock-names = "pclk";
 		};
 
 		gic: interrupt-controller@11001000 {

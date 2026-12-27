@@ -126,6 +126,24 @@
 	};
 };
 
+&pinctrl_fsys0 {
+	gpi1: gpi1-gpio-bank {
+		gpio-controller;
+		#gpio-cells = <2>;
+
+		interrupt-controller;
+		#interrupt-cells = <2>;
+	};
+
+	gpi2: gpi2-gpio-bank {
+		gpio-controller;
+		#gpio-cells = <2>;
+
+		interrupt-controller;
+		#interrupt-cells = <2>;
+	};
+};
+
 &pinctrl_peric1 {
 	gpe0: gpe0-gpio-bank {
 		gpio-controller;
