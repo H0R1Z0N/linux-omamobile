@@ -193,6 +193,10 @@ static const struct snd_soc_dapm_route herolte_routes[] = {
 	{ "DMICDAT3", NULL, "Sub Mic" },
 };
 
+static const struct snd_soc_dapm_route herolte_amp_routes[] = {
+	{ "SPK", NULL, "SPKOUT" },
+};
+
 static int herolte_late_probe(struct snd_soc_card *card)
 {
 	static const char * const pins[] = { "SPK", "HP", "RCV", "Main Mic", "Sub Mic" };
@@ -215,6 +219,11 @@ static int herolte_late_probe(struct snd_soc_card *card)
 
 	if (card->num_links < 2)
 		return snd_soc_dapm_sync(snd_soc_card_to_dapm(card));
+
+	ret = snd_soc_dapm_add_routes(snd_soc_card_to_dapm(card), herolte_amp_routes,
+				      ARRAY_SIZE(herolte_amp_routes));
+	if (ret)
+		return ret;
 
 	rtd = snd_soc_get_pcm_runtime(card, &card->dai_link[1]);
 	ret = snd_soc_dai_set_sysclk(snd_soc_rtd_to_cpu(rtd, 0), MADERA_CLK_SYSCLK_1, 0, 0);

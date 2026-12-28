@@ -153,6 +153,7 @@ config SND_SOC_SAMSUNG_HEROLTE_CS47L91
 	depends on MFD_CS47L90 && I2C
 	select SND_SAMSUNG_I2S
 	select SND_SOC_CS47L90
+	select SND_SOC_MAX98505
 	help
 	  Say Y or M here for the sound card of the Samsung Galaxy S7 (herolte).
 
