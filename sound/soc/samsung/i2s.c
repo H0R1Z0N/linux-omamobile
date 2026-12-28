@@ -1536,6 +1536,8 @@ static int samsung_i2s_probe(struct platform_device *pdev)
 	if (ret < 0)
 		goto err_del_sec;
 
+	/* Registering the clocks must not suspend the device half way */
+	pm_runtime_get_noresume(&pdev->dev);
 	pm_runtime_set_active(&pdev->dev);
 	pm_runtime_enable(&pdev->dev);
 
@@ -1550,12 +1552,16 @@ static int samsung_i2s_probe(struct platform_device *pdev)
 		goto err_unregister_clk;
 	}
 
+	pm_runtime_put(&pdev->dev);
+
 	return 0;
 
 err_unregister_clk:
 	i2s_unregister_clock_provider(priv);
 err_disable_pm:
 	pm_runtime_disable(&pdev->dev);
+	pm_runtime_set_suspended(&pdev->dev);
+	pm_runtime_put_noidle(&pdev->dev);
 err_del_sec:
 	i2s_delete_secondary_device(priv);
 err_disable_clk:
