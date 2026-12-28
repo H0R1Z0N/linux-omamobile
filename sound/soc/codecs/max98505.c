@@ -678,6 +678,15 @@ static int max98505_component_probe(struct snd_soc_component *comp)
 		return ret;
 	}
 
+	if (device_get_match_data(comp->dev)) {
+		ret = regmap_write(max98505->regmap, MAX98505_R021_TDM_SLOT_SELECT,
+				   (uintptr_t)device_get_match_data(comp->dev));
+		if (ret) {
+			regcache_mark_dirty(max98505->regmap);
+			return ret;
+		}
+	}
+
 	ret = regmap_write(max98505->regmap, MAX98505_R01A_DAI_CLK_MODE1,
 			   max98505->use_bclk ? MAX98505_DAI_CLK_SOURCE_MASK : 0);
 	if (ret) {
@@ -806,7 +815,8 @@ static int max98505_i2c_probe(struct i2c_client *client)
 
 	mutex_init(&max98505->lock);
 	max98505->dev = dev;
-	max98505->volume = 0x14;
+	/* the MAX98506 board starts muted: no speaker protection yet */
+	max98505->volume = device_get_match_data(dev) ? 0 : 0x14;
 
 	ret = devm_regulator_bulk_get_enable(dev, ARRAY_SIZE(supplies), supplies);
 	if (ret)
@@ -857,6 +867,8 @@ static int max98505_i2c_probe(struct i2c_client *client)
 
 static const struct of_device_id max98505_of_match[] = {
 	{ .compatible = "maxim,max98505" },
+	/* same registers, one TDM slot setting differs */
+	{ .compatible = "maxim,max98506", .data = (void *)0xc0 },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, max98505_of_match);
