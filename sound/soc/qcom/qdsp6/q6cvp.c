@@ -3,6 +3,7 @@
 // Copyright (c) 2020, Stephan Gerhold
 
 #include <linux/module.h>
+#include <linux/moduleparam.h>
 #include <linux/of.h>
 #include <linux/soc/qcom/apr.h>
 #include "q6cvp.h"
@@ -46,6 +47,11 @@
 #define VOC_SET_MEDIA_FORMAT_PARAM_TOKEN		2
 
 #define VSS_NUM_CHANNELS_MAX 8
+
+/* The TX back ends are always opened with two channels (see sm8250.c). */
+static unsigned int tx_channels = 2;
+module_param(tx_channels, uint, 0644);
+MODULE_PARM_DESC(tx_channels, "Channels announced for the microphone port (1 or 2)");
 
 struct vss_ivocproc_cmd_create_full_control_session_v2_cmd {
 	struct apr_hdr hdr;
@@ -233,7 +239,7 @@ int q6cvp_send_channel_info(struct q6voice_session *cvp, bool is_tx)
 	cmd.param_data.reserved = 0;
 
 	if (is_tx)
-		cmd.param_data.channel_info.num_channels = 1;
+		cmd.param_data.channel_info.num_channels = tx_channels == 1 ? 1 : 2;
 	else
 		cmd.param_data.channel_info.num_channels = 2;
 
@@ -267,15 +273,15 @@ int q6cvp_send_media_format(struct q6voice_session *cvp, int port_id, bool is_tx
 	cmd.param_data.media_format_info.port_id = port_id;
 
 	if (is_tx)
-		cmd.param_data.media_format_info.num_channels = 1;
+		cmd.param_data.media_format_info.num_channels = tx_channels == 1 ? 1 : 2;
 	else
 		cmd.param_data.media_format_info.num_channels = 2;
 
 	cmd.param_data.media_format_info.bits_per_sample = 16;
 	cmd.param_data.media_format_info.sample_rate = 48000;
 
-	q6dsp_map_channels(cmd.param_data.channel_info.channel_mapping,
-			   cmd.param_data.channel_info.num_channels);
+	q6dsp_map_channels(cmd.param_data.media_format_info.channel_mapping,
+			   cmd.param_data.media_format_info.num_channels);
 
 	return q6voice_common_send(cvp, &cmd.hdr);
 }
