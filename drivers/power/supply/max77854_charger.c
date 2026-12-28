@@ -9,9 +9,14 @@
  *
  * There is no MFD/extcon driver for the MAX77854 yet, so the MUIC status
  * is read directly and both blocks are polled.
+ *
+ * The charger does not know the battery temperature, so the driver stops
+ * charging outside Samsung's limits, and also when the thermistor cannot be
+ * read. The phone then runs from the cable without charging the battery.
  */
 
 #include <linux/i2c.h>
+#include <linux/iio/consumer.h>
 #include <linux/mfd/max77843-private.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
@@ -23,6 +28,16 @@
 #define MAX77854_CHGIN_DTLS_VALID	0x3
 #define MAX77854_POLL_MS		2000
 
+/* CHG_CNFG_00 mode: the buck alone powers the phone, the battery rests */
+#define MAX77854_MODE_BUCK_ONLY		0x04
+
+/* Samsung's limits for the Galaxy S7, in millidegrees Celsius */
+#define MAX77854_HOT_STOP		50000
+#define MAX77854_HOT_RESUME		45000
+#define MAX77854_COLD_STOP		0
+#define MAX77854_COLD_RESUME		5000
+#define MAX77854_MAX_TEMP_ERRORS	3
+
 enum max77854_chgtyp {
 	CHGTYP_NONE,
 	CHGTYP_SDP,
@@ -31,6 +46,13 @@ enum max77854_chgtyp {
 	CHGTYP_APPLE_500MA,
 	CHGTYP_APPLE_1A,
 	CHGTYP_APPLE_2A,
+};
+
+enum max77854_temp_state {
+	TEMP_GOOD,
+	TEMP_HOT,
+	TEMP_COLD,
+	TEMP_UNKNOWN,
 };
 
 struct max77854_charger {
@@ -42,6 +64,9 @@ struct max77854_charger {
 	unsigned int last_ok;
 	int last_type;
 	u32 dcp_limit_ua;
+	struct iio_channel *temp_chan;
+	enum max77854_temp_state temp_state;
+	unsigned int temp_errors;
 };
 
 static const struct regmap_config max77854_chg_regmap_config = {
@@ -112,6 +137,8 @@ static int max77854_status(struct max77854_charger *chg)
 
 	if (!max77854_online(chg))
 		return POWER_SUPPLY_STATUS_DISCHARGING;
+	if (READ_ONCE(chg->temp_state) != TEMP_GOOD)
+		return POWER_SUPPLY_STATUS_NOT_CHARGING;
 	if (regmap_read(chg->regmap, MAX77843_CHG_REG_CHG_DTLS_01, &dtls))
 		return POWER_SUPPLY_STATUS_UNKNOWN;
 
@@ -153,6 +180,86 @@ static int max77854_set_ilim(struct max77854_charger *chg, int ua)
 				  0x7f, max77854_ua_to_ilim(ua));
 }
 
+static int max77854_health(struct max77854_charger *chg)
+{
+	if (!chg->temp_chan)
+		return POWER_SUPPLY_HEALTH_UNKNOWN;
+
+	switch (READ_ONCE(chg->temp_state)) {
+	case TEMP_GOOD:
+		return POWER_SUPPLY_HEALTH_GOOD;
+	case TEMP_HOT:
+		return POWER_SUPPLY_HEALTH_OVERHEAT;
+	case TEMP_COLD:
+		return POWER_SUPPLY_HEALTH_COLD;
+	default:
+		return POWER_SUPPLY_HEALTH_UNSPEC_FAILURE;
+	}
+}
+
+static enum max77854_temp_state
+max77854_next_temp_state(enum max77854_temp_state old, int mdegc)
+{
+	if (mdegc >= MAX77854_HOT_STOP)
+		return TEMP_HOT;
+	if (mdegc <= MAX77854_COLD_STOP)
+		return TEMP_COLD;
+	if (old == TEMP_GOOD)
+		return TEMP_GOOD;
+
+	/* once stopped, wait until the battery is well inside the limits */
+	if (mdegc > MAX77854_HOT_RESUME)
+		return TEMP_HOT;
+	if (mdegc < MAX77854_COLD_RESUME)
+		return TEMP_COLD;
+	return TEMP_GOOD;
+}
+
+static void max77854_check_temp(struct max77854_charger *chg)
+{
+	enum max77854_temp_state old = chg->temp_state, new;
+	unsigned int mode, want;
+	int mdegc = 0, ret;
+
+	if (!chg->temp_chan)
+		return;
+
+	ret = iio_read_channel_processed(chg->temp_chan, &mdegc);
+	if (ret >= 0) {
+		chg->temp_errors = 0;
+		new = max77854_next_temp_state(old, mdegc);
+	} else {
+		if (chg->temp_errors < MAX77854_MAX_TEMP_ERRORS)
+			chg->temp_errors++;
+		new = chg->temp_errors < MAX77854_MAX_TEMP_ERRORS ? old : TEMP_UNKNOWN;
+	}
+	WRITE_ONCE(chg->temp_state, new);
+
+	/* checked every time: a failed write is tried again at the next poll */
+	want = new == TEMP_GOOD ? MAX77843_CHG_ENABLE : MAX77854_MODE_BUCK_ONLY;
+	ret = regmap_read(chg->regmap, MAX77843_CHG_REG_CHG_CNFG_00, &mode);
+	if (!ret) {
+		mode &= MAX77843_CHG_MODE_MASK;
+		/* leave the other modes (off, OTG) alone */
+		if (mode != want && (mode == MAX77843_CHG_ENABLE ||
+				     mode == MAX77854_MODE_BUCK_ONLY))
+			ret = regmap_update_bits(chg->regmap, MAX77843_CHG_REG_CHG_CNFG_00,
+						 MAX77843_CHG_MODE_MASK, want);
+	}
+	if (ret)
+		dev_err_ratelimited(chg->dev, "cannot switch charging: %d\n", ret);
+
+	if (new == old)
+		return;
+	if (new == TEMP_GOOD)
+		dev_info(chg->dev, "battery at %d mC: charging allowed again\n", mdegc);
+	else if (new == TEMP_UNKNOWN)
+		dev_warn(chg->dev, "cannot read the battery temperature: charging stopped\n");
+	else
+		dev_warn(chg->dev, "battery at %d mC: charging stopped\n", mdegc);
+	power_supply_changed(chg->psy);
+}
+
 static int max77854_get_property(struct power_supply *psy,
 				 enum power_supply_property psp,
 				 union power_supply_propval *val)
@@ -167,6 +274,9 @@ static int max77854_get_property(struct power_supply *psy,
 		return 0;
 	case POWER_SUPPLY_PROP_STATUS:
 		val->intval = max77854_status(chg);
+		return 0;
+	case POWER_SUPPLY_PROP_HEALTH:
+		val->intval = max77854_health(chg);
 		return 0;
 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
 		val->intval = max77854_charge_type(chg);
@@ -196,6 +306,8 @@ static void max77854_poll(struct work_struct *work)
 	unsigned int ok = 0;
 	int type;
 
+	max77854_check_temp(chg);
+
 	regmap_read(chg->regmap, MAX77843_CHG_REG_CHG_INT_OK, &ok);
 	type = max77854_online(chg) ? max77854_muic_chgtyp(chg) : CHGTYP_NONE;
 
@@ -220,6 +332,7 @@ static void max77854_poll(struct work_struct *work)
 static enum power_supply_property max77854_props[] = {
 	POWER_SUPPLY_PROP_ONLINE,
 	POWER_SUPPLY_PROP_STATUS,
+	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_CHARGE_TYPE,
 	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
@@ -266,6 +379,15 @@ static int max77854_probe(struct i2c_client *client)
 		return dev_err_probe(dev, ret, "cannot read the charger\n");
 	if ((prot & 0x0c) != 0x0c)
 		dev_warn(dev, "charger settings locked (CNFG_06 0x%02x)\n", prot);
+
+	chg->temp_chan = devm_iio_channel_get(dev, "temp");
+	if (IS_ERR(chg->temp_chan)) {
+		if (PTR_ERR(chg->temp_chan) != -ENODEV)
+			return dev_err_probe(dev, PTR_ERR(chg->temp_chan),
+					     "cannot get the battery thermistor\n");
+		chg->temp_chan = NULL;
+		dev_warn(dev, "no battery thermistor: charging does not stop on heat\n");
+	}
 
 	psy_cfg.fwnode = dev_fwnode(dev);
 	psy_cfg.drv_data = chg;

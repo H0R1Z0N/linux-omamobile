@@ -659,11 +659,12 @@ config CHARGER_MAX77650
 
 config CHARGER_MAX77854
 	tristate "Maxim MAX77854 charger"
-	depends on I2C
+	depends on I2C && IIO
 	select REGMAP_I2C
 	help
 	  Charger status and input current limit of the Maxim MAX77854
-	  PMIC used in the Samsung Galaxy S7.
+	  PMIC used in the Samsung Galaxy S7. Stops charging when the
+	  battery is too hot or too cold.
 
 config CHARGER_MAX77693
 	tristate "Maxim MAX77693 battery charger driver"
