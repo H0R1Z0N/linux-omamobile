@@ -1325,6 +1325,16 @@ static int i2s_register_clock_provider(struct samsung_i2s_priv *priv)
 	priv->clk_data.clk_num += 1;
 	priv->clk_data.clks = priv->clk_table;
 
+	for (i = 0; i < priv->clk_data.clk_num; i++) {
+		if (IS_ERR(priv->clk_table[i])) {
+			ret = dev_err_probe(dev, PTR_ERR(priv->clk_table[i]),
+					    "failed to register clock %s\n",
+					    i2s_clk_name[i]);
+			i2s_unregister_clocks(priv);
+			return ret;
+		}
+	}
+
 	ret = of_clk_add_provider(dev->of_node, of_clk_src_onecell_get,
 				  &priv->clk_data);
 	if (ret < 0) {
