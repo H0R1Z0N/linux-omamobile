@@ -4,8 +4,9 @@
  *
  * Exposes BUCK2 (Mongoose cluster) and BUCK3 (Cortex-A53 cluster) for CPU
  * voltage scaling on the Exynos8890. Voltage only: those rails are always on
- * and are never enabled or disabled here. LDO32 and LDO33 can be switched, but
- * keep the voltage the boot loader programmed. Nothing else is touched.
+ * and are never enabled or disabled here. LDO32 and LDO33 can be switched and
+ * set: LDO32 powers up at 1.8 V and Samsung uses 1.85 V. Nothing else is
+ * touched.
  */
 
 #include <linux/i2c.h>
@@ -57,7 +58,9 @@ static const struct regulator_ops s2mps16_buck_ops = {
 
 static const struct regulator_ops s2mps16_ldo_ops = {
 	.list_voltage		= regulator_list_voltage_linear,
+	.map_voltage		= regulator_map_voltage_linear,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
+	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
 	.is_enabled		= regulator_is_enabled_regmap,
 	.enable			= regulator_enable_regmap,
 	.disable		= regulator_disable_regmap,
