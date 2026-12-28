@@ -18,6 +18,7 @@
 
 	aliases {
 		pinctrl0 = &pinctrl_alive;
+		pinctrl1 = &pinctrl_aud;
 		pinctrl5 = &pinctrl_fsys0;
 		pinctrl8 = &pinctrl_peric0;
 		pinctrl9 = &pinctrl_peric1;
@@ -73,6 +74,22 @@
 		#clock-cells = <0>;
 		clock-output-names = "sclk_bus1_pll";
 		clock-frequency = <400000000>;
+	};
+
+	/* AUD_PLL 491.52 MHz as the bootloader leaves it: / 2 / 3 */
+	clk_aud_aclk: clock-aud-aclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "aclk_aud";
+		clock-frequency = <81920000>;
+	};
+
+	/* and / 2 / 6 */
+	clk_aud_i2s: clock-aud-i2s {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "sclk_i2s";
+		clock-frequency = <40960000>;
 	};
 
 	cpus {
@@ -388,6 +405,54 @@
 			compatible = "samsung,exynos8890-pmu",
 				     "samsung,exynos7-pmu", "syscon";
 			reg = <0x105c0000 0x10000>;
+			#clock-cells = <1>;
+			clocks = <&oscclk>;
+			clock-names = "clkout31";
+		};
+
+		/* The third region is the audio SysMMU, set to bypass */
+		lpass: audio-subsystem@11400000 {
+			compatible = "samsung,exynos8890-lpass";
+			reg = <0x11400000 0x100>, <0x11500000 0x100>,
+			      <0x114e0000 0x20>;
+			clocks = <&clk_aud_aclk>, <&clk_aud_aclk>;
+			clock-names = "dmac", "sramc";
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges;
+			status = "disabled";
+
+			adma: dma-controller@11420000 {
+				compatible = "arm,pl330", "arm,primecell";
+				reg = <0x11420000 0x1000>;
+				arm,primecell-periphid = <0x00341330>;
+				interrupts = <GIC_SPI 66 IRQ_TYPE_LEVEL_HIGH>;
+				clocks = <&clk_aud_aclk>;
+				clock-names = "apb_pclk";
+				#dma-cells = <1>;
+			};
+
+			i2s0: i2s@11440000 {
+				compatible = "samsung,exynos7-i2s";
+				reg = <0x11440000 0x100>;
+				interrupts = <GIC_SPI 63 IRQ_TYPE_LEVEL_HIGH>;
+				clocks = <&clk_aud_aclk>, <&clk_aud_i2s>, <&clk_aud_aclk>;
+				clock-names = "iis", "i2s_opclk0", "i2s_opclk1";
+				dmas = <&adma 0>, <&adma 2>;
+				dma-names = "tx", "rx";
+				pinctrl-0 = <&i2s0_bus>;
+				pinctrl-names = "default";
+				#clock-cells = <1>;
+				#sound-dai-cells = <1>;
+			};
+		};
+
+		pinctrl_aud: pinctrl@114b0000 {
+			compatible = "samsung,exynos8890-pinctrl";
+			reg = <0x114b0000 0x1000>;
+			interrupts = <GIC_SPI 61 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk_aud_aclk>;
+			clock-names = "pclk";
 		};
 
 		pinctrl_fsys0: pinctrl@10e60000 {

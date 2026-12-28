@@ -68,6 +68,14 @@
 		};
 	};
 
+	/* speaker amplifier not described yet: earpiece and headphones only */
+	sound {
+		compatible = "samsung,herolte-audio";
+		clocks = <&pmu_system_controller 0>;
+		clock-names = "mclk";
+		samsung,i2s-controller = <&i2s0>;
+	};
+
 	/* S2MPS16 LDO30 and LDO31, on since the bootloader */
 	codec_1v8: regulator-codec-1v8 {
 		compatible = "regulator-fixed";
@@ -587,4 +595,13 @@
 			samsung,spi-feedback-delay = <0>;
 		};
 	};
+};
+
+&lpass {
+	status = "okay";
+};
+
+&pmu_system_controller {
+	assigned-clocks = <&pmu_system_controller 0>;
+	assigned-clock-parents = <&oscclk>;
 };
