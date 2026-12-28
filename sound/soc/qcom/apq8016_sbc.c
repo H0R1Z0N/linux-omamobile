@@ -261,7 +261,10 @@ static void msm8916_qdsp6_add_ops(struct snd_soc_card *card)
 	card->components = "qdsp6";
 
 	for_each_card_prelinks(card, i, link) {
-		if (link->no_pcm) {
+		if (link->no_pcm && link->id == INTERNAL_FM_TX) {
+			/* No I2S clock to manage */
+			link->be_hw_params_fixup = msm8916_qdsp6_be_hw_params_fixup;
+		} else if (link->no_pcm) {
 			link->init = msm8916_qdsp6_dai_init;
 			link->ops = &msm8916_qdsp6_be_ops;
 			link->be_hw_params_fixup = msm8916_qdsp6_be_hw_params_fixup;
