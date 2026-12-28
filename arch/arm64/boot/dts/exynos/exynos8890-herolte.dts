@@ -564,6 +564,8 @@
 
 &spi_0 {
 	cs-gpios = <&gpe2 1 GPIO_ACTIVE_LOW>;
+	/* the codec's own default state holds its own pins only */
+	pinctrl-0 = <&spi0_bus>, <&codec_reset_pins>, <&codec_irq_pins>;
 	status = "okay";
 
 	codec: audio-codec@0 {
@@ -577,7 +579,7 @@
 		gpio-controller;
 		#gpio-cells = <2>;
 		#sound-dai-cells = <1>;
-		pinctrl-0 = <&codec_reset_pins>, <&codec_irq_pins>;
+		pinctrl-0 = <&codec_aif_pins>;
 		pinctrl-names = "default";
 		reset-gpios = <&gpe6 5 GPIO_ACTIVE_LOW>;
 		AVDD-supply = <&codec_1v8>;
@@ -593,6 +595,21 @@
 
 		controller-data {
 			samsung,spi-feedback-delay = <0>;
+		};
+
+		/* GPIOs after reset */
+		codec_aif_pins: codec-aif-pins {
+			aif1 {
+				groups = "aif1";
+				function = "aif1";
+				bias-bus-hold;
+			};
+
+			aif4 {
+				groups = "aif4";
+				function = "aif4";
+				bias-bus-hold;
+			};
 		};
 	};
 };
