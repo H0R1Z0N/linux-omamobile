@@ -399,7 +399,17 @@ static void a3xx_recover(struct msm_gpu *gpu)
 		a3xx_dump(gpu);
 
 	a3xx_soft_reset(gpu);
-	adreno_recover(gpu);
+
+	/*
+	 * Power cycle the GPU directly: adreno_recover() goes through
+	 * a3xx_pm_suspend(), which refuses to suspend a GPU that isn't idle,
+	 * and a hung GPU never is.
+	 */
+	msm_gpu_pm_suspend(gpu);
+	msm_gpu_pm_resume(gpu);
+
+	if (msm_gpu_hw_init(gpu))
+		DRM_DEV_ERROR(gpu->dev->dev, "gpu hw init failed\n");
 }
 
 static void a3xx_destroy(struct msm_gpu *gpu)
