@@ -10,6 +10,7 @@
  */
 
 #include <linux/bits.h>
+#include <linux/kexec.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/types.h>
@@ -931,6 +932,15 @@ static int s3c2410wdt_probe(struct platform_device *pdev)
 static void s3c2410wdt_shutdown(struct platform_device *dev)
 {
 	struct s3c2410_wdt *wdt = platform_get_drvdata(dev);
+
+	/*
+	 * An armed watchdog stays armed across a kexec, to catch a hang between
+	 * the two kernels. The next kernel's probe stops it.
+	 */
+	if (kexec_in_progress && watchdog_active(&wdt->wdt_device)) {
+		s3c2410wdt_keepalive(&wdt->wdt_device);
+		return;
+	}
 
 	s3c2410wdt_enable(wdt, false);
 	s3c2410wdt_stop(&wdt->wdt_device);
