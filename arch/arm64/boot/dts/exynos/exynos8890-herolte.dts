@@ -6,6 +6,7 @@
 /dts-v1/;
 #include "exynos8890.dtsi"
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/sound/madera.h>
 
 / {
 	model = "Samsung Galaxy S7 (SM-G930)";
@@ -584,6 +585,8 @@
 		reset-gpios = <&gpe6 5 GPIO_ACTIVE_LOW>;
 		/* the earpiece is across HPOUT3 */
 		cirrus,out-mono = <0 1 1 0 0 0>;
+		cirrus,dmic-ref = <MADERA_DMIC_REF_MICBIAS2 MADERA_DMIC_REF_MICBIAS1
+				   MADERA_DMIC_REF_MICBIAS2>;
 		AVDD-supply = <&codec_1v8>;
 		DBVDD1-supply = <&codec_1v8>;
 		DBVDD2-supply = <&codec_1v8>;
@@ -611,6 +614,12 @@
 				groups = "aif4";
 				function = "aif4";
 				bias-bus-hold;
+			};
+
+			/* second microphone */
+			dmic3 {
+				groups = "dmic3";
+				function = "dmic3";
 			};
 		};
 	};
