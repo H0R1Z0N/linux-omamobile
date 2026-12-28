@@ -799,7 +799,8 @@ __init int exynos_eint_wkup_init(struct samsung_pinctrl_drv_data *d)
 	const struct exynos_irq_chip *irq_chip;
 	unsigned int muxed_banks = 0;
 	unsigned int i;
-	int idx, irq;
+	int idx, irq, ret;
+	u32 mask;
 
 	for_each_child_of_node(dev->of_node, np) {
 		const struct of_device_id *match;
@@ -830,21 +831,19 @@ __init int exynos_eint_wkup_init(struct samsung_pinctrl_drv_data *d)
 			return -ENOMEM;
 		bank->irq_chip->chip.name = bank->name;
 
-		/* Mask inherited G4 inputs before installing their parent handlers. */
-		if (irq_chip == &zumapro_wkup_irq_chip) {
-			u32 mask;
-			int ret;
-
-			ret = clk_enable(d->pclk);
-			if (ret)
-				return ret;
-			mask = readl(bank->eint_base + irq_chip->eint_mask
-				     + bank->eint_offset);
-			writel(mask | GENMASK(bank->nr_pins - 1, 0),
-			       bank->eint_base + irq_chip->eint_mask
-				     + bank->eint_offset);
-			clk_disable(d->pclk);
-		}
+		/*
+		 * Mask inherited inputs before installing their parent handlers.
+		 * The boot loader or, with kexec, the previous kernel may have
+		 * left one unmasked: a level interrupt that nobody handles yet
+		 * would fire forever.
+		 */
+		ret = clk_enable(d->pclk);
+		if (ret)
+			return ret;
+		mask = readl(bank->eint_base + irq_chip->eint_mask + bank->eint_offset);
+		writel(mask | GENMASK(bank->nr_pins - 1, 0),
+		       bank->eint_base + irq_chip->eint_mask + bank->eint_offset);
+		clk_disable(d->pclk);
 
 		bank->irq_domain = irq_domain_create_linear(bank->fwnode,
 				bank->nr_pins, &exynos_eint_irqd_ops, bank);
