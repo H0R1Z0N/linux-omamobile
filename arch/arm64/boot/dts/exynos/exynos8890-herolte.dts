@@ -582,6 +582,8 @@
 		pinctrl-0 = <&codec_aif_pins>;
 		pinctrl-names = "default";
 		reset-gpios = <&gpe6 5 GPIO_ACTIVE_LOW>;
+		/* the earpiece is across HPOUT3 */
+		cirrus,out-mono = <0 1 1 0 0 0>;
 		AVDD-supply = <&codec_1v8>;
 		DBVDD1-supply = <&codec_1v8>;
 		DBVDD2-supply = <&codec_1v8>;
