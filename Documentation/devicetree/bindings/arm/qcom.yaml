@@ -274,6 +274,7 @@ properties:
 
       - items:
           - enum:
+              - asus,z01bd
               - xiaomi,land
           - const: qcom,msm8937
 
