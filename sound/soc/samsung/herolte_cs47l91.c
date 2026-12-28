@@ -8,9 +8,13 @@
  */
 
 #include <linux/clk.h>
+#include <linux/irqchip/irq-madera.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
+#include <linux/workqueue.h>
+#include <sound/jack.h>
 #include <sound/pcm_params.h>
 #include <sound/soc.h>
 
@@ -28,7 +32,100 @@ struct herolte_card {
 	struct clk *mclk;
 	unsigned int sysclk_rate;
 	bool sysclk_on;
+	struct madera *madera;
+	struct snd_soc_jack jack;
+	struct delayed_work jack_work;
 };
+
+/*
+ * The socket has two switches, on JD1 and JD2, both low with a plug in. The
+ * codec combines them in its microphone clamp (mode 8, as in Samsung's tree),
+ * whose raw status is 0 with a plug in. Insertion only: no microphone or
+ * button detection. Outputs are left to user space.
+ */
+#define HEROLTE_CLAMP_JDL_JD2L	0x8
+#define HEROLTE_JACK_SETTLE_MS	300
+
+static void herolte_jack_work(struct work_struct *work)
+{
+	struct herolte_card *priv = container_of(work, struct herolte_card, jack_work.work);
+	unsigned int val;
+	int ret;
+
+	ret = pm_runtime_resume_and_get(priv->madera->dev);
+	if (!ret) {
+		ret = regmap_read(priv->madera->regmap, MADERA_IRQ1_RAW_STATUS_7, &val);
+		pm_runtime_put_autosuspend(priv->madera->dev);
+	}
+	if (ret) {
+		dev_err(priv->card.dev, "cannot read the jack state: %d\n", ret);
+		return;
+	}
+	dev_dbg(priv->card.dev, "jack status 0x%x\n", val);
+	snd_soc_jack_report(&priv->jack, val & MADERA_MICD_CLAMP_RISE_STS1 ? 0 : SND_JACK_HEADPHONE,
+			    SND_JACK_HEADPHONE);
+}
+
+static irqreturn_t herolte_jack_irq(int irq, void *data)
+{
+	struct herolte_card *priv = data;
+
+	mod_delayed_work(system_freezable_wq, &priv->jack_work,
+			 msecs_to_jiffies(HEROLTE_JACK_SETTLE_MS));
+	return IRQ_HANDLED;
+}
+
+static int herolte_jack_init(struct snd_soc_pcm_runtime *rtd)
+{
+	struct herolte_card *priv = snd_soc_card_get_drvdata(rtd->card);
+	struct madera *madera = dev_get_drvdata(snd_soc_rtd_to_codec(rtd, 0)->component->dev->parent);
+	int ret;
+
+	priv->madera = madera;
+	INIT_DELAYED_WORK(&priv->jack_work, herolte_jack_work);
+	ret = snd_soc_card_jack_new(rtd->card, "Headphone Jack", SND_JACK_HEADPHONE, &priv->jack);
+	if (ret)
+		return ret;
+
+	ret = regmap_update_bits(madera->regmap, MADERA_MICD_CLAMP_CONTROL,
+				 MADERA_MICD_CLAMP_MODE_MASK, HEROLTE_CLAMP_JDL_JD2L);
+	if (!ret)
+		ret = regmap_update_bits(madera->regmap, MADERA_INTERRUPT_DEBOUNCE_7,
+					 MADERA_MICD_CLAMP_DB | MADERA_JD1_DB | MADERA_JD2_DB,
+					 MADERA_MICD_CLAMP_DB | MADERA_JD1_DB | MADERA_JD2_DB);
+	if (!ret)
+		ret = regmap_update_bits(madera->regmap, MADERA_JACK_DETECT_ANALOGUE,
+					 MADERA_JD1_ENA | MADERA_JD2_ENA,
+					 MADERA_JD1_ENA | MADERA_JD2_ENA);
+	if (ret)
+		return ret;
+
+	ret = madera_request_irq(madera, MADERA_IRQ_MICD_CLAMP_RISE, "jack out",
+				 herolte_jack_irq, priv);
+	if (ret)
+		return ret;
+	ret = madera_request_irq(madera, MADERA_IRQ_MICD_CLAMP_FALL, "jack in",
+				 herolte_jack_irq, priv);
+	if (ret) {
+		madera_free_irq(madera, MADERA_IRQ_MICD_CLAMP_RISE, priv);
+		return ret;
+	}
+
+	queue_delayed_work(system_freezable_wq, &priv->jack_work,
+			   msecs_to_jiffies(HEROLTE_JACK_SETTLE_MS));
+	return 0;
+}
+
+static void herolte_jack_exit(struct snd_soc_pcm_runtime *rtd)
+{
+	struct herolte_card *priv = snd_soc_card_get_drvdata(rtd->card);
+
+	madera_free_irq(priv->madera, MADERA_IRQ_MICD_CLAMP_FALL, priv);
+	madera_free_irq(priv->madera, MADERA_IRQ_MICD_CLAMP_RISE, priv);
+	cancel_delayed_work_sync(&priv->jack_work);
+	regmap_update_bits(priv->madera->regmap, MADERA_JACK_DETECT_ANALOGUE,
+			   MADERA_JD1_ENA | MADERA_JD2_ENA, 0);
+}
 
 static int herolte_start_sysclk(struct snd_soc_card *card)
 {
@@ -152,6 +249,8 @@ static struct snd_soc_dai_link herolte_links[] = {
 		.name = "HiFi",
 		.stream_name = "HiFi AIF1",
 		.ops = &herolte_aif1_ops,
+		.init = herolte_jack_init,
+		.exit = herolte_jack_exit,
 		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_CBP_CFP,
 		SND_SOC_DAILINK_REG(aif1),
 	}, {
