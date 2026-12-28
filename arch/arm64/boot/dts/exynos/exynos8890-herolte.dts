@@ -617,7 +617,7 @@
 	status = "okay";
 
 	touchscreen@48 {
-		compatible = "samsung,herolte-touchscreen";
+		compatible = "samsung,s6sa552";
 		reg = <0x48>;
 		interrupt-parent = <&gpa1>;
 		interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
@@ -625,6 +625,8 @@
 		pinctrl-names = "default";
 		vdd-supply = <&tsp_io>;
 		avdd-supply = <&tsp_avdd>;
+		touchscreen-size-x = <4096>;
+		touchscreen-size-y = <4096>;
 	};
 };
 

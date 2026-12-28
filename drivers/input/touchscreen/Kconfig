@@ -527,15 +527,6 @@ config TOUCHSCREEN_IPROC
 	  To compile this driver as a module, choose M here: the
 	  module will be called bcm_iproc_tsc.
 
-config TOUCHSCREEN_SEC_TS_S7
-	tristate "Samsung SEC_TS touchscreen (Galaxy S7)"
-	depends on I2C
-	help
-	  Say Y if you have a Galaxy S7 (herolte).
-
-	  To compile this driver as module, choose M here: the
-	  module will be called sec_ts_s7.
-
 config TOUCHSCREEN_S6SA552
 	tristate "Samsung S6SA552 touchscreen"
 	depends on I2C
