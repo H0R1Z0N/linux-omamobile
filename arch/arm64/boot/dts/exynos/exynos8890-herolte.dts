@@ -94,7 +94,7 @@
 
 			trips {
 				battery-crit {
-					temperature = <70000>;
+					temperature = <60000>;
 					hysteresis = <0>;
 					type = "critical";
 				};
@@ -601,7 +601,10 @@
 	charger: charger@69 {
 		compatible = "maxim,max77854-charger";
 		reg = <0x69>;
-		/* stock limit; the battery thermal zone watches the cell */
+		/* the driver stops charging at 50 C and below 0 C */
+		io-channels = <&battery_ntc>;
+		io-channel-names = "temp";
+		/* stock limit */
 		maxim,dcp-input-current-limit-microamp = <1800000>;
 	};
 };
