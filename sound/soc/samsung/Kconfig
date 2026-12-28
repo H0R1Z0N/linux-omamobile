@@ -148,4 +148,12 @@ config SND_SOC_SAMSUNG_MIDAS_WM1811
 	help
 	  Say Y if you want to add support for SoC audio on the Midas boards.
 
+config SND_SOC_SAMSUNG_HEROLTE_CS47L91
+	tristate "SoC I2S Audio support for the Galaxy S7"
+	depends on MFD_CS47L90 && I2C
+	select SND_SAMSUNG_I2S
+	select SND_SOC_CS47L90
+	help
+	  Say Y or M here for the sound card of the Samsung Galaxy S7 (herolte).
+
 endif #SND_SOC_SAMSUNG

@@ -42,3 +42,6 @@ obj-$(CONFIG_SND_SOC_ARNDALE) += snd-soc-arndale.o
 obj-$(CONFIG_SND_SOC_SAMSUNG_TM2_WM5110) += snd-soc-tm2-wm5110.o
 obj-$(CONFIG_SND_SOC_SAMSUNG_ARIES_WM8994) += snd-soc-aries-wm8994.o
 obj-$(CONFIG_SND_SOC_SAMSUNG_MIDAS_WM1811) += snd-soc-midas-wm1811.o
+
+snd-soc-herolte-cs47l91-y := herolte_cs47l91.o
+obj-$(CONFIG_SND_SOC_SAMSUNG_HEROLTE_CS47L91) += snd-soc-herolte-cs47l91.o
