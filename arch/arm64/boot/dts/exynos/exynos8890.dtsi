@@ -22,6 +22,7 @@
 		pinctrl5 = &pinctrl_fsys0;
 		pinctrl8 = &pinctrl_peric0;
 		pinctrl9 = &pinctrl_peric1;
+		pinctrl10 = &pinctrl_touch;
 		serial1 = &serial_1;
 		spi0 = &spi_0;
 	};
@@ -557,7 +558,20 @@
 			status = "disabled";
 		};
 
-		/* bus and pins (secure world's pin controller) as left by S-Boot */
+		gpu: gpu@14ac0000 {
+			compatible = "samsung,exynos8890-mali", "arm,mali-t880";
+			reg = <0x14ac0000 0x5000>;
+			interrupts = <GIC_SPI 225 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 226 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 224 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "job", "mmu", "gpu";
+			/* no CMU driver yet: S-Boot leaves the G3D clock and domain on */
+			clocks = <&oscclk>;
+			clock-names = "core";
+			status = "disabled";
+		};
+
+		/* no CMU driver yet: the bootloader leaves the bus clock on */
 		hsi2c_7: i2c@14e10000 {
 			compatible = "samsung,exynos8890-hsi2c",
 				     "samsung,exynos8895-hsi2c";
@@ -565,9 +579,20 @@
 			interrupts = <GIC_SPI 440 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&oscclk>;
 			clock-names = "hsi2c";
+			pinctrl-0 = <&hsi2c7_bus>;
+			pinctrl-names = "default";
 			#address-cells = <1>;
 			#size-cells = <0>;
 			status = "disabled";
+		};
+
+		pinctrl_touch: pinctrl@14ce0000 {
+			compatible = "samsung,exynos8890-pinctrl";
+			reg = <0x14ce0000 0x1000>;
+			interrupts = <GIC_SPI 457 IRQ_TYPE_LEVEL_HIGH>;
+			/* no CMU driver yet: the bootloader leaves the bus clock on */
+			clocks = <&oscclk>;
+			clock-names = "pclk";
 		};
 
 		pinctrl_peric1: pinctrl@14cc0000 {
