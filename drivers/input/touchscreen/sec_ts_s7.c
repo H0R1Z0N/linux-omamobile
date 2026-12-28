@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Samsung "SEC_TS" touch controller of the Galaxy S7 (herolte).
+ * Samsung "SEC_TS" touch controller of the Galaxy S7 (herolte), an S6SA552.
  *
  * An older command set than the S6SY761's: one 8-byte event per read, other
  * command numbers. Commands and event layout from Samsung's GPL sec_ts driver.
@@ -31,6 +31,7 @@
 
 #define SEC_TS_EVENT_SIZE		8
 #define SEC_TS_MAX_EVENTS		32
+#define SEC_TS_RETRIES			5
 #define SEC_TS_MAX_FINGERS		10
 #define SEC_TS_MAX_COORD		4095
 
@@ -67,13 +68,33 @@ struct sec_ts {
 	struct regulator_bulk_data supplies[2];
 };
 
+/* The controller does not acknowledge while it is busy: try again a bit later */
+static int sec_ts_send(struct sec_ts *ts, const u8 *buf, int len)
+{
+	int i, ret;
+
+	for (i = 0; i < SEC_TS_RETRIES; i++) {
+		if (i)
+			usleep_range(10000, 11000);
+		ret = i2c_master_send(ts->client, buf, len);
+		if (ret == len)
+			return 0;
+	}
+	return ret < 0 ? ret : -EIO;
+}
+
+static int sec_ts_cmd(struct sec_ts *ts, u8 cmd)
+{
+	return sec_ts_send(ts, &cmd, 1);
+}
+
 static int sec_ts_read(struct sec_ts *ts, u8 cmd, u8 *buf, int len)
 {
 	int ret;
 
 	/* two transfers with a pause, as Samsung does: no repeated start */
-	ret = i2c_master_send(ts->client, &cmd, 1);
-	if (ret < 0)
+	ret = sec_ts_cmd(ts, cmd);
+	if (ret)
 		return ret;
 	usleep_range(100, 200);
 	ret = i2c_master_recv(ts->client, buf, len);
@@ -123,12 +144,13 @@ static void sec_ts_coord_event(struct sec_ts *ts, const u8 *ev)
 
 static int sec_ts_sense_on(struct sec_ts *ts)
 {
+	static const u8 func[] = { SEC_TS_SET_TOUCHFUNCTION, SEC_TS_FUNC_TOUCH };
 	int ret;
 
-	ret = i2c_smbus_write_byte_data(ts->client, SEC_TS_SET_TOUCHFUNCTION, SEC_TS_FUNC_TOUCH);
+	ret = sec_ts_send(ts, func, sizeof(func));
 	if (ret)
 		return ret;
-	return i2c_smbus_write_byte(ts->client, SEC_TS_SENSE_ON);
+	return sec_ts_cmd(ts, SEC_TS_SENSE_ON);
 }
 
 static irqreturn_t sec_ts_irq(int irq, void *data)
@@ -162,7 +184,7 @@ static irqreturn_t sec_ts_irq(int irq, void *data)
 		}
 	}
 	if (i == SEC_TS_MAX_EVENTS)
-		i2c_smbus_write_byte(ts->client, SEC_TS_CLEAR_EVENT_STACK);
+		sec_ts_cmd(ts, SEC_TS_CLEAR_EVENT_STACK);
 
 	input_mt_sync_frame(ts->input);
 	input_sync(ts->input);
