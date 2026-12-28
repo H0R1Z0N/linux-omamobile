@@ -24,18 +24,28 @@ static enum q6voice_path_type q6voice_get_path(unsigned int dai_id)
 	return Q6VOICE_PATH_COUNT;
 }
 
-static int q6voice_dai_startup(struct snd_pcm_substream *substream,
+/*
+ * The back ends (AFE ports) are started when they are prepared, which happens
+ * right before this. Starting the voice path any earlier (e.g. in startup)
+ * connects the vocproc to a port that is not running, and that direction stays
+ * silent for the whole call.
+ */
+static int q6voice_dai_prepare(struct snd_pcm_substream *substream,
 			       struct snd_soc_dai *dai)
 {
 	struct q6voice *v = snd_soc_dai_get_drvdata(dai);
 	enum q6voice_path_type path = q6voice_get_path(dai->driver->id);
+	int ret;
 
 	if (path == Q6VOICE_PATH_COUNT) {
 		dev_err(dai->dev, "Invalid DAI ID %u\n", dai->driver->id);
 		return -EINVAL;
 	}
 
-	return q6voice_start(v, path, substream->stream);
+	ret = q6voice_start(v, path, substream->stream);
+
+	/* prepare can be called more than once */
+	return ret == -EALREADY ? 0 : ret;
 }
 
 static void q6voice_dai_shutdown(struct snd_pcm_substream *substream,
@@ -53,7 +63,7 @@ static void q6voice_dai_shutdown(struct snd_pcm_substream *substream,
 }
 
 static struct snd_soc_dai_ops q6voice_dai_ops = {
-	.startup = q6voice_dai_startup,
+	.prepare = q6voice_dai_prepare,
 	.shutdown = q6voice_dai_shutdown,
 };
 
