@@ -782,8 +782,9 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
 
 	atomic_set(&haptics->active, 1);
 
-	vmax_mv = ((haptics->vmax - HAP_VMAX_MIN_MV) * haptics->magnitude) / 100 +
+	vmax_mv = ((haptics->vmax - HAP_VMAX_MIN_MV) * haptics->magnitude) / 255 +
 					HAP_VMAX_MIN_MV;
+	vmax_mv = min(vmax_mv, haptics->vmax);
 
 	dev_dbg(haptics->dev, "%s: magnitude: %d, vmax: %d", __func__,
 		haptics->magnitude, vmax_mv);
@@ -810,6 +811,9 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	haptics = devm_kzalloc(&pdev->dev, sizeof(*haptics), GFP_KERNEL);
 	if (!haptics)
 		return -ENOMEM;
+
+	mutex_init(&haptics->play_lock);
+	INIT_WORK(&haptics->work, spmi_haptics_work);
 
 	haptics->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!haptics->regmap)
@@ -932,7 +936,6 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	if (!input_dev)
 		return -ENOMEM;
 
-	INIT_WORK(&haptics->work, spmi_haptics_work);
 	haptics->haptics_input_dev = input_dev;
 
 	input_dev->name = "spmi_haptics";
@@ -981,9 +984,10 @@ static void spmi_haptics_remove(struct platform_device *pdev)
 {
 	struct spmi_haptics *haptics = dev_get_drvdata(&pdev->dev);
 
-	cancel_work_sync(&haptics->work);
-	mutex_destroy(&haptics->play_lock);
 	input_unregister_device(haptics->haptics_input_dev);
+	cancel_work_sync(&haptics->work);
+	spmi_haptics_disable(haptics);
+	mutex_destroy(&haptics->play_lock);
 }
 
 static void spmi_haptics_shutdown(struct platform_device *pdev)
