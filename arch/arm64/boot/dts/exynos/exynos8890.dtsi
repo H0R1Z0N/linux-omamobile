@@ -17,6 +17,7 @@
 	interrupt-parent = <&gic>;
 
 	aliases {
+		pinctrl0 = &pinctrl_alive;
 		pinctrl5 = &pinctrl_fsys0;
 		pinctrl8 = &pinctrl_peric0;
 		pinctrl9 = &pinctrl_peric1;
@@ -333,6 +334,20 @@
 			#address-cells = <1>;
 			#size-cells = <0>;
 			status = "disabled";
+		};
+
+		pinctrl_alive: pinctrl@10580000 {
+			compatible = "samsung,exynos8890-pinctrl";
+			reg = <0x10580000 0x1000>;
+			/* no CMU driver yet: the bootloader leaves the bus clock on */
+			clocks = <&oscclk>;
+			clock-names = "pclk";
+
+			wakeup-interrupt-controller {
+				compatible = "samsung,exynos7-wakeup-eint";
+				interrupt-parent = <&gic>;
+				interrupts = <GIC_SPI 16 IRQ_TYPE_LEVEL_HIGH>;
+			};
 		};
 
 		pmu_system_controller: system-controller@105c0000 {
