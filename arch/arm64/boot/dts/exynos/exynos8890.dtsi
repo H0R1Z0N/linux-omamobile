@@ -557,6 +557,19 @@
 			status = "disabled";
 		};
 
+		/* bus and pins (secure world's pin controller) as left by S-Boot */
+		hsi2c_7: i2c@14e10000 {
+			compatible = "samsung,exynos8890-hsi2c",
+				     "samsung,exynos8895-hsi2c";
+			reg = <0x14e10000 0x1000>;
+			interrupts = <GIC_SPI 440 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&oscclk>;
+			clock-names = "hsi2c";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		pinctrl_peric1: pinctrl@14cc0000 {
 			compatible = "samsung,exynos8890-pinctrl";
 			reg = <0x14cc0000 0x1000>;
