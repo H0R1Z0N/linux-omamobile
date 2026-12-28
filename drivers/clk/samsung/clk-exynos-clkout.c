@@ -201,6 +201,9 @@ static const struct of_device_id exynos_clkout_ids[] = {
 		.compatible = "samsung,exynos5433-pmu",
 		.data = &exynos_clkout_exynos5,
 	}, {
+		.compatible = "samsung,exynos8890-pmu",
+		.data = &exynos_clkout_exynos5,
+	}, {
 		.compatible = "samsung,exynos7-pmu",
 		.data = &exynos_clkout_exynos7,
 	}, { }
