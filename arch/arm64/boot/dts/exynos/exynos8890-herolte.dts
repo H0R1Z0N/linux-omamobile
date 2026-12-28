@@ -69,12 +69,28 @@
 		};
 	};
 
-	/* speaker amplifier not described yet: earpiece and headphones only */
+	/* hsi2c 13640000 on the same pins in Samsung's tree */
+	i2c_amp: i2c-amp {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gpd1 0 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gpd1 1 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		speaker_amp: audio-codec@31 {
+			compatible = "maxim,max98506";
+			reg = <0x31>;
+			#sound-dai-cells = <0>;
+		};
+	};
+
 	sound {
 		compatible = "samsung,herolte-audio";
 		clocks = <&pmu_system_controller 0>;
 		clock-names = "mclk";
 		samsung,i2s-controller = <&i2s0>;
+		samsung,speaker-amplifier = <&speaker_amp>;
 	};
 
 	/* S2MPS16 LDO30 and LDO31, on since the bootloader */
