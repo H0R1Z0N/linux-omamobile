@@ -83,6 +83,7 @@ struct exynos_lpass {
 	struct regmap *top;
 	struct clk *clk;
 	struct clk *dma_reset_clk;
+	void __iomem *sysmmu;
 	const struct exynos_lpass_data *data;
 };
 
@@ -127,6 +128,13 @@ static int exynos_lpass_enable(struct exynos_lpass *lpass)
 			   data->intr_cpu_mask);
 	if (ret)
 		goto err_disable;
+
+	/*
+	 * The boot loader leaves the audio SysMMU enabled and blocking: the
+	 * DMA controller would hang on its first instruction fetch.
+	 */
+	if (lpass->sysmmu)
+		writel(0, lpass->sysmmu);
 
 	for (i = 0; i < ARRAY_SIZE(data->resets) && data->resets[i]; i++) {
 		bool wrap_dmac = lpass->dma_reset_clk &&
@@ -192,6 +200,12 @@ static int exynos_lpass_probe(struct platform_device *pdev)
 	if (IS_ERR(base_top))
 		return PTR_ERR(base_top);
 
+	if (platform_get_resource(pdev, IORESOURCE_MEM, 2)) {
+		lpass->sysmmu = devm_platform_ioremap_resource(pdev, 2);
+		if (IS_ERR(lpass->sysmmu))
+			return PTR_ERR(lpass->sysmmu);
+	}
+
 	lpass->clk = devm_clk_get(dev, lpass->data->clk_name);
 	if (IS_ERR(lpass->clk))
 		return dev_err_probe(dev, PTR_ERR(lpass->clk),
@@ -224,6 +238,9 @@ static int exynos_lpass_probe(struct platform_device *pdev)
 		exynos_lpass_disable(lpass);
 		return ret;
 	}
+	/* Without a power domain there is nothing to save, only children to upset */
+	if (!dev->pm_domain)
+		pm_runtime_get_noresume(dev);
 	pm_runtime_enable(dev);
 
 	ret = devm_add_action_or_reset(dev, exynos_lpass_disable_lpass, pdev);
@@ -258,6 +275,10 @@ static const struct dev_pm_ops lpass_pm_ops = {
 static const struct of_device_id exynos_lpass_of_match[] = {
 	{
 		.compatible = "samsung,exynos7420-lpass",
+		.data = &exynos7420_lpass_data,
+	},
+	{
+		.compatible = "samsung,exynos8890-lpass",
 		.data = &exynos7420_lpass_data,
 	},
 	{
