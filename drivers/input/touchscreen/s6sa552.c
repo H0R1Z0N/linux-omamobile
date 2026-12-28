@@ -67,6 +67,9 @@
 /* The controller wants a stop and a pause between a command and its read */
 #define S6SA552_READ_DELAY_US		100
 
+/* A busy controller is asked again every 1 to 2 ms */
+#define S6SA552_SEND_TRIES		10
+
 #define S6SA552_BOOT_DELAY_MS		60
 #define S6SA552_BOOT_POLLS		101
 #define S6SA552_BOOT_POLL_MS		20
@@ -81,27 +84,39 @@ struct s6sa552 {
 	struct regulator *avdd;
 };
 
-static int s6sa552_command(struct s6sa552 *ts, u8 cmd)
+/*
+ * The controller does not acknowledge its address while it is still busy with
+ * the command before, for instance SENSE_ON right after SET_TOUCH_FUNCTION.
+ */
+static int s6sa552_send(struct s6sa552 *ts, const u8 *buf, int len)
 {
+	unsigned int tries;
 	int ret;
 
-	ret = i2c_master_send(ts->client, &cmd, sizeof(cmd));
+	for (tries = 0; tries < S6SA552_SEND_TRIES; tries++) {
+		ret = i2c_master_send(ts->client, buf, len);
+		if (ret != -ENXIO)
+			break;
+
+		usleep_range(1000, 2000);
+	}
+
 	if (ret < 0)
 		return ret;
 
-	return ret == sizeof(cmd) ? 0 : -EIO;
+	return ret == len ? 0 : -EIO;
+}
+
+static int s6sa552_command(struct s6sa552 *ts, u8 cmd)
+{
+	return s6sa552_send(ts, &cmd, sizeof(cmd));
 }
 
 static int s6sa552_command_param(struct s6sa552 *ts, u8 cmd, u8 param)
 {
 	u8 buf[2] = { cmd, param };
-	int ret;
 
-	ret = i2c_master_send(ts->client, buf, sizeof(buf));
-	if (ret < 0)
-		return ret;
-
-	return ret == sizeof(buf) ? 0 : -EIO;
+	return s6sa552_send(ts, buf, sizeof(buf));
 }
 
 static int s6sa552_read(struct s6sa552 *ts, u8 cmd, u8 *data, unsigned int len)
@@ -161,15 +176,16 @@ static int s6sa552_wait_boot(struct s6sa552 *ts)
 	for (polls = 0; polls < S6SA552_BOOT_POLLS; polls++) {
 		ret = s6sa552_read(ts, S6SA552_CMD_READ_ONE_EVENT, event,
 				   sizeof(event));
-		if (ret)
-			return ret;
-
-		if (event[0] == S6SA552_STATUS_ACK &&
+		/* The controller may not answer at all until it has started */
+		if (!ret && event[0] == S6SA552_STATUS_ACK &&
 		    event[1] == S6SA552_ACK_BOOT_COMPLETE)
 			return 0;
 
 		msleep(S6SA552_BOOT_POLL_MS);
 	}
+
+	if (ret)
+		return ret;
 
 	dev_dbg(&ts->client->dev, "no boot complete event\n");
 
