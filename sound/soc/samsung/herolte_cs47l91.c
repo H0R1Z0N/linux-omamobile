@@ -15,6 +15,7 @@
 #include <sound/soc.h>
 
 #include <linux/mfd/madera/core.h>
+#include <linux/mfd/madera/registers.h>
 
 #include "../codecs/madera.h"
 #include "i2s.h"
@@ -168,12 +169,16 @@ static const struct snd_kcontrol_new herolte_controls[] = {
 	SOC_DAPM_PIN_SWITCH("SPK"),
 	SOC_DAPM_PIN_SWITCH("HP"),
 	SOC_DAPM_PIN_SWITCH("RCV"),
+	SOC_DAPM_PIN_SWITCH("Main Mic"),
+	SOC_DAPM_PIN_SWITCH("Sub Mic"),
 };
 
 static const struct snd_soc_dapm_widget herolte_widgets[] = {
 	SND_SOC_DAPM_SPK("SPK", NULL),
 	SND_SOC_DAPM_HP("HP", NULL),
 	SND_SOC_DAPM_SPK("RCV", NULL),
+	SND_SOC_DAPM_MIC("Main Mic", NULL),
+	SND_SOC_DAPM_MIC("Sub Mic", NULL),
 };
 
 static const struct snd_soc_dapm_route herolte_routes[] = {
@@ -181,16 +186,28 @@ static const struct snd_soc_dapm_route herolte_routes[] = {
 	{ "HP", NULL, "HPOUT1R" },
 	{ "RCV", NULL, "HPOUT3L" },
 	{ "RCV", NULL, "HPOUT3R" },
+	/* both are digital microphones */
+	{ "Main Mic", NULL, "MICBIAS2A" },
+	{ "IN1ARN", NULL, "Main Mic" },
+	{ "Sub Mic", NULL, "MICBIAS2B" },
+	{ "DMICDAT3", NULL, "Sub Mic" },
 };
 
 static int herolte_late_probe(struct snd_soc_card *card)
 {
-	static const char * const pins[] = { "SPK", "HP", "RCV" };
+	static const char * const pins[] = { "SPK", "HP", "RCV", "Main Mic", "Sub Mic" };
 	struct snd_soc_pcm_runtime *rtd = snd_soc_get_pcm_runtime(card, &card->dai_link[0]);
 	int i, ret;
 
 	for (i = 0; i < ARRAY_SIZE(pins); i++)
 		snd_soc_dapm_disable_pin(snd_soc_card_to_dapm(card), pins[i]);
+
+	/* 1.8 V for the microphones: 1.5 V + 3 x 0.1 V */
+	ret = snd_soc_component_update_bits(snd_soc_rtd_to_codec(rtd, 0)->component,
+					    MADERA_MIC_BIAS_CTRL_2, MADERA_MICB1_LVL_MASK,
+					    3 << MADERA_MICB1_LVL_SHIFT);
+	if (ret < 0)
+		return ret;
 
 	ret = snd_soc_dai_set_sysclk(snd_soc_rtd_to_codec(rtd, 0), MADERA_CLK_SYSCLK_1, 0, 0);
 	if (ret)
