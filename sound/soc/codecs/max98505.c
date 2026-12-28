@@ -800,7 +800,7 @@ static int max98505_i2c_probe(struct i2c_client *client)
 	unsigned int rev = 0;
 	int ret;
 
-	max98505 = devm_kzalloc_obj(dev, *max98505);
+	max98505 = devm_kzalloc(dev, sizeof(*max98505), GFP_KERNEL);
 	if (!max98505)
 		return -ENOMEM;
 
