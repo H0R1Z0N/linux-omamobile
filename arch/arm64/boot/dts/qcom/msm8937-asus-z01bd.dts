@@ -28,35 +28,8 @@
 		mmc1 = &sdhc_2;
 	};
 
+	/* the bootloader fills this in, and resets without starting the kernel if it's missing */
 	chosen {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		ranges;
-
-		stdout-path = "framebuffer0";
-
-		framebuffer0: framebuffer@90001000 {
-			compatible = "simple-framebuffer";
-			reg = <0x0 0x90001000 0x0 (1080 * 1920 * 3)>;
-			width = <1080>;
-			height = <1920>;
-			stride = <(1080 * 3)>;
-			format = "r8g8b8";
-
-			clocks = <&gcc GCC_MDSS_AHB_CLK>,
-				 <&gcc GCC_MDSS_AXI_CLK>,
-				 <&gcc GCC_MDSS_VSYNC_CLK>,
-				 <&gcc GCC_MDSS_MDP_CLK>,
-				 <&gcc GCC_MDSS_BYTE0_CLK>,
-				 <&gcc GCC_MDSS_PCLK0_CLK>,
-				 <&gcc GCC_MDSS_ESC0_CLK>;
-			power-domains = <&gcc MDSS_GDSC>;
-
-			/* keep the panel and the DSI link powered while it shows */
-			vdd-supply = <&pm8937_l8>;
-			vdda-supply = <&pm8937_l2>;
-			vddio-supply = <&pm8937_l6>;
-		};
 	};
 
 	gpio-keys {
@@ -122,6 +95,60 @@
 	};
 };
 
+&gpu {
+	status = "okay";
+};
+
+&gpu_opp_table {
+	opp-450000000 {
+		/* bands and flicker on this panel while VDDCX is at turbo */
+		required-opps = <&rpmpd_opp_nom_plus>;
+	};
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&pm8937_l2>;
+	vddio-supply = <&pm8937_l6>;
+
+	status = "okay";
+
+	panel@0 {
+		compatible = "asus,z01bd-pj055ic";
+		reg = <0>;
+
+		backlight = <&pmi8950_wled>;
+		reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
+		vdd-supply = <&pm8937_l8>;
+		vddio-supply = <&pm8937_l6>;
+
+		pinctrl-0 = <&panel_default>;
+		pinctrl-names = "default";
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1 2 3>;
+	remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy {
+	vddio-supply = <&pm8937_l6>;
+	/* as the stock firmware; the picture is garbled in DC-DC mode */
+	qcom,dsi-phy-regulator-ldo-mode;
+
+	status = "okay";
+};
+
 &pm8937_resin {
 	linux,code = <KEY_VOLUMEDOWN>;
 
@@ -143,7 +170,6 @@
 };
 
 &pmi8950_wled {
-	qcom,cabc;
 	qcom,current-boost-limit = <970>;
 	qcom,current-limit-microamp = <20000>;
 	qcom,num-strings = <2>;
@@ -315,6 +341,13 @@
 		function = "gpio";
 		drive-strength = <2>;
 		bias-pull-up;
+	};
+
+	panel_default: panel-default-state {
+		pins = "gpio60";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
 	};
 
 	sdc2_cd_default: sdc2-cd-default-state {
