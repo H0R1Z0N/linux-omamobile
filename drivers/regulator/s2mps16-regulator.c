@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Samsung S2MPS16 PMIC: CPU cluster rails only.
+ * Samsung S2MPS16 PMIC: CPU cluster rails and the touch controller's LDOs.
  *
  * Exposes BUCK2 (Mongoose cluster) and BUCK3 (Cortex-A53 cluster) for CPU
- * voltage scaling on the Exynos8890. Voltage only: the rails are always on
- * and this driver never enables or disables anything.
+ * voltage scaling on the Exynos8890. Voltage only: those rails are always on
+ * and are never enabled or disabled here. LDO32 and LDO33 can be switched, but
+ * keep the voltage the boot loader programmed. Nothing else is touched.
  */
 
 #include <linux/i2c.h>
@@ -17,6 +18,13 @@
 #define S2MPS16_REG_ID		0x00
 #define S2MPS16_REG_B2CTRL2	0x1d
 #define S2MPS16_REG_B3CTRL2	0x1f
+
+#define S2MPS16_REG_L32CTRL	0x5c
+#define S2MPS16_REG_L33CTRL	0x5d
+
+#define S2MPS16_LDO_STEP_UV	25000
+#define S2MPS16_LDO_VSEL_MASK	0x3f
+#define S2MPS16_LDO_ENABLE_MASK	0xc0
 
 #define S2MPS16_BUCK_MIN_UV	300000
 #define S2MPS16_BUCK_STEP_UV	6250
@@ -47,9 +55,37 @@ static const struct regulator_ops s2mps16_buck_ops = {
 	.ramp_delay	= S2MPS16_BUCK_RAMP,			\
 }
 
-static const struct regulator_desc s2mps16_bucks[] = {
+static const struct regulator_ops s2mps16_ldo_ops = {
+	.list_voltage		= regulator_list_voltage_linear,
+	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
+	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= regulator_enable_regmap,
+	.disable		= regulator_disable_regmap,
+};
+
+#define S2MPS16_LDO(_id, _reg, _min) {				\
+	.name		= "LDO" #_id,				\
+	.of_match	= of_match_ptr("LDO" #_id),		\
+	.regulators_node = of_match_ptr("regulators"),		\
+	.id		= 100 + _id,				\
+	.ops		= &s2mps16_ldo_ops,			\
+	.type		= REGULATOR_VOLTAGE,			\
+	.owner		= THIS_MODULE,				\
+	.min_uV		= _min,					\
+	.uV_step	= S2MPS16_LDO_STEP_UV,			\
+	.n_voltages	= S2MPS16_LDO_VSEL_MASK + 1,		\
+	.vsel_reg	= _reg,					\
+	.vsel_mask	= S2MPS16_LDO_VSEL_MASK,		\
+	.enable_reg	= _reg,					\
+	.enable_mask	= S2MPS16_LDO_ENABLE_MASK,		\
+	.enable_time	= 1000,					\
+}
+
+static const struct regulator_desc s2mps16_regulators[] = {
 	S2MPS16_BUCK(2, S2MPS16_REG_B2CTRL2),
 	S2MPS16_BUCK(3, S2MPS16_REG_B3CTRL2),
+	S2MPS16_LDO(32, S2MPS16_REG_L32CTRL, 700000),
+	S2MPS16_LDO(33, S2MPS16_REG_L33CTRL, 1800000),
 };
 
 static const struct regmap_config s2mps16_regmap_config = {
@@ -76,13 +112,13 @@ static int s2mps16_probe(struct i2c_client *client)
 	dev_info(dev, "S2MPS16 ID 0x%02x\n", id);
 
 	config.regmap = regmap;
-	for (i = 0; i < ARRAY_SIZE(s2mps16_bucks); i++) {
+	for (i = 0; i < ARRAY_SIZE(s2mps16_regulators); i++) {
 		struct regulator_dev *rdev;
 
-		rdev = devm_regulator_register(dev, &s2mps16_bucks[i], &config);
+		rdev = devm_regulator_register(dev, &s2mps16_regulators[i], &config);
 		if (IS_ERR(rdev))
 			return dev_err_probe(dev, PTR_ERR(rdev), "cannot register %s\n",
-					     s2mps16_bucks[i].name);
+					     s2mps16_regulators[i].name);
 	}
 
 	return 0;
@@ -103,5 +139,5 @@ static struct i2c_driver s2mps16_driver = {
 };
 module_i2c_driver(s2mps16_driver);
 
-MODULE_DESCRIPTION("Samsung S2MPS16 CPU rail regulator driver");
+MODULE_DESCRIPTION("Samsung S2MPS16 regulator driver");
 MODULE_LICENSE("GPL");
