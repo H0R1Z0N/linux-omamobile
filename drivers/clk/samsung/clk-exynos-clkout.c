@@ -113,6 +113,7 @@ struct exynos_clkout_variant {
 	const struct exynos_clkout_pad_desc *pads;
 	unsigned int nr_pads;
 	bool pad_en_bringup;
+	bool primary_compat_only;
 };
 
 static const struct exynos_clkout_variant exynos_clkout_exynos4 = {
@@ -121,6 +122,11 @@ static const struct exynos_clkout_variant exynos_clkout_exynos4 = {
 
 static const struct exynos_clkout_variant exynos_clkout_exynos5 = {
 	.mux_mask	= EXYNOS5_CLKOUT_MUX_MASK,
+};
+
+static const struct exynos_clkout_variant exynos_clkout_exynos7 = {
+	.mux_mask		= EXYNOS5_CLKOUT_MUX_MASK,
+	.primary_compat_only	= true,
 };
 
 static const struct exynos_clkout_pad_desc exynos_clkout_gs101_pads[] = {
@@ -194,6 +200,9 @@ static const struct of_device_id exynos_clkout_ids[] = {
 	}, {
 		.compatible = "samsung,exynos5433-pmu",
 		.data = &exynos_clkout_exynos5,
+	}, {
+		.compatible = "samsung,exynos7-pmu",
+		.data = &exynos_clkout_exynos7,
 	}, { }
 };
 
@@ -222,6 +231,10 @@ static int exynos_clkout_match_parent_dev(struct device *dev,
 		return -EINVAL;
 	}
 	*variant = match->data;
+	if ((*variant)->primary_compat_only &&
+	    of_property_match_string(dev->parent->of_node, "compatible",
+				     match->compatible) != 0)
+		return -ENODEV;
 
 	return 0;
 }
