@@ -139,6 +139,7 @@ static struct clk_alpha_pll gpll3_early = {
 static struct clk_alpha_pll_postdiv gpll3 = {
 	.offset = 0x22000,
 	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_DEFAULT],
+	.width = 4,
 	.clkr.hw.init = &(struct clk_init_data){
 		.name = "gpll3",
 		.parent_hws = (const struct clk_hw*[]){
