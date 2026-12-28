@@ -311,3 +311,13 @@
 		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV4>;
 	};
 };
+
+&pinctrl_peric1 {
+	/* MOSI, MISO, CLK; chip select gpe2-1 is a GPIO */
+	spi0_bus: spi0-bus-pins {
+		samsung,pins = "gpe2-3", "gpe2-2", "gpe2-0";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+	};
+};

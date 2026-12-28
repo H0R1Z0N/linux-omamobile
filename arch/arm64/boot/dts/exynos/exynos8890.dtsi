@@ -22,6 +22,7 @@
 		pinctrl8 = &pinctrl_peric0;
 		pinctrl9 = &pinctrl_peric1;
 		serial1 = &serial_1;
+		spi0 = &spi_0;
 	};
 
 	/*
@@ -56,6 +57,22 @@
 		#clock-cells = <0>;
 		clock-output-names = "sclk_uart1";
 		clock-frequency = <132000000>;
+	};
+
+	/* CMU_TOP ACLK_PERIS_66: BUS0_PLL 528 MHz / 8 */
+	clk_peris: clock-peris {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "aclk_peris_66";
+		clock-frequency = <66000000>;
+	};
+
+	/* BUS1_PLL 800 MHz / 2, parent of SCLK_SPI0 as the bootloader leaves it */
+	clk_bus1: clock-bus1 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "sclk_bus1_pll";
+		clock-frequency = <400000000>;
 	};
 
 	cpus {
@@ -336,6 +353,23 @@
 			status = "disabled";
 		};
 
+		watchdog: watchdog@10020000 {
+			compatible = "samsung,exynos8890-wdt";
+			reg = <0x10020000 0x100>;
+			interrupts = <GIC_SPI 80 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk_peris>;
+			clock-names = "watchdog";
+			samsung,syscon-phandle = <&pmu_system_controller>;
+			timeout-sec = <30>;
+		};
+
+		clk_spi0: clock-controller@10570494 {
+			compatible = "samsung,exynos8890-top-div";
+			reg = <0x10570494 0x4>;
+			clocks = <&clk_bus1>;
+			#clock-cells = <0>;
+		};
+
 		pinctrl_alive: pinctrl@10580000 {
 			compatible = "samsung,exynos8890-pinctrl";
 			reg = <0x10580000 0x1000>;
@@ -441,6 +475,20 @@
 			pinctrl-0 = <&uart1_bus>;
 			pinctrl-names = "default";
 			samsung,uart-fifosize = <256>;
+			status = "disabled";
+		};
+
+		spi_0: spi@14d20000 {
+			compatible = "samsung,exynos7-spi";
+			reg = <0x14d20000 0x100>;
+			interrupts = <GIC_SPI 448 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&oscclk>, <&clk_spi0>;
+			clock-names = "spi", "spi_busclk0";
+			pinctrl-0 = <&spi0_bus>;
+			pinctrl-names = "default";
+			num-cs = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
 			status = "disabled";
 		};
 

@@ -68,6 +68,23 @@
 		};
 	};
 
+	/* S2MPS16 LDO30 and LDO31, on since the bootloader */
+	codec_1v8: regulator-codec-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "VDD_1.8V_CODEC_PMIC";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+	};
+
+	codec_1v2: regulator-codec-1v2 {
+		compatible = "regulator-fixed";
+		regulator-name = "VDD_1.2V_CODEC";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		regulator-always-on;
+	};
+
 	wlan_en: regulator-wlan-en {
 		compatible = "regulator-fixed";
 		regulator-name = "wlan_en";
@@ -516,5 +533,58 @@
 		reg = <0x69>;
 		/* stock limit; the battery thermal zone watches the cell */
 		maxim,dcp-input-current-limit-microamp = <1800000>;
+	};
+};
+
+&pinctrl_alive {
+	codec_irq_pins: codec-irq-pins {
+		samsung,pins = "gpa2-6";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&pinctrl_peric1 {
+	/* output low: held in reset until the driver releases it */
+	codec_reset_pins: codec-reset-pins {
+		samsung,pins = "gpe6-5";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_OUTPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_DOWN>;
+		samsung,pin-val = <0>;
+	};
+};
+
+&spi_0 {
+	cs-gpios = <&gpe2 1 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	codec: audio-codec@0 {
+		compatible = "cirrus,cs47l91";
+		reg = <0>;
+		spi-max-frequency = <20000000>;
+		interrupt-parent = <&gpa2>;
+		interrupts = <6 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		#sound-dai-cells = <1>;
+		pinctrl-0 = <&codec_reset_pins>, <&codec_irq_pins>;
+		pinctrl-names = "default";
+		reset-gpios = <&gpe6 5 GPIO_ACTIVE_LOW>;
+		AVDD-supply = <&codec_1v8>;
+		DBVDD1-supply = <&codec_1v8>;
+		DBVDD2-supply = <&codec_1v8>;
+		DBVDD3-supply = <&codec_1v8>;
+		DBVDD4-supply = <&codec_1v8>;
+		CPVDD1-supply = <&codec_1v8>;
+		CPVDD2-supply = <&codec_1v2>;
+		SPKVDDL-supply = <&codec_1v8>;
+		SPKVDDR-supply = <&codec_1v8>;
+		DCVDD-supply = <&codec_1v2>;
+
+		controller-data {
+			samsung,spi-feedback-delay = <0>;
+		};
 	};
 };
