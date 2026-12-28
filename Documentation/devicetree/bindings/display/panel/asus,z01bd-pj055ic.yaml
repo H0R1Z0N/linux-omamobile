@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/panel/asus,z01bd-pj055ic.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: CTC PJ055IC 5.5" 1080x1920 DSI panel of the Asus ZenFone 3 Laser
+
+maintainers:
+  - H0R1Z0N <H0R1Z0N@users.noreply.github.com>
+
+description:
+  Video mode LCD panel found in the Asus ZenFone 3 Laser (ZC551KL, z01bd).
+  The backlight LEDs are driven by the PMIC, not by the panel.
+
+allOf:
+  - $ref: panel-common.yaml#
+
+properties:
+  compatible:
+    const: asus,z01bd-pj055ic
+
+  reg:
+    maxItems: 1
+
+  backlight: true
+  port: true
+  reset-gpios: true
+
+  vdd-supply:
+    description: Panel core supply
+
+  vddio-supply:
+    description: I/O supply
+
+required:
+  - compatible
+  - reg
+  - backlight
+  - port
+  - reset-gpios
+  - vdd-supply
+  - vddio-supply
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    dsi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        panel@0 {
+            compatible = "asus,z01bd-pj055ic";
+            reg = <0>;
+
+            backlight = <&pmi8950_wled>;
+            reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
+            vdd-supply = <&pm8937_l8>;
+            vddio-supply = <&pm8937_l6>;
+
+            port {
+                panel_in: endpoint {
+                    remote-endpoint = <&mdss_dsi0_out>;
+                };
+            };
+        };
+    };
+...
