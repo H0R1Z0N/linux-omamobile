@@ -1068,7 +1068,8 @@ static const struct camss_subdev_resources csiphy_res_670[] = {
 	{
 		.regulators = {
 			{ .supply = "vdda-phy", .init_load_uA = 42800 },
-			{ .supply = "vdda-pll", .init_load_uA = 13900 }
+			{ .supply = "vdda-pll", .init_load_uA = 13900 },
+			{ .supply = "refgen", .init_load_uA = 0 }
 		},
 		.clock = { "soc_ahb", "cpas_ahb",
 			   "csiphy0", "csiphy0_timer" },
@@ -1089,7 +1090,8 @@ static const struct camss_subdev_resources csiphy_res_670[] = {
 	{
 		.regulators = {
 			{ .supply = "vdda-phy", .init_load_uA = 42800 },
-			{ .supply = "vdda-pll", .init_load_uA = 13900 }
+			{ .supply = "vdda-pll", .init_load_uA = 13900 },
+			{ .supply = "refgen", .init_load_uA = 0 }
 		},
 		.clock = { "soc_ahb", "cpas_ahb",
 			   "csiphy1", "csiphy1_timer" },
@@ -1110,7 +1112,8 @@ static const struct camss_subdev_resources csiphy_res_670[] = {
 	{
 		.regulators = {
 			{ .supply = "vdda-phy", .init_load_uA = 42800 },
-			{ .supply = "vdda-pll", .init_load_uA = 13900 }
+			{ .supply = "vdda-pll", .init_load_uA = 13900 },
+			{ .supply = "refgen", .init_load_uA = 0 }
 		},
 		.clock = { "soc_ahb", "cpas_ahb",
 			   "csiphy2", "csiphy2_timer" },
