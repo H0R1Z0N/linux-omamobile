@@ -141,6 +141,14 @@ config ARM_MEDIATEK_CPUFREQ_HW
 	  The driver implements the cpufreq interface for this HW engine.
 	  Say Y if you want to support CPUFreq HW.
 
+config ARM_KRAIT_L2_SCALE
+	tristate "Qualcomm Krait L2 cache scaling on MSM8974"
+	depends on ARM && (ARCH_QCOM || COMPILE_TEST)
+	depends on COMMON_CLK && OF && PM_GENERIC_DOMAINS
+	help
+	  This makes the clock of the L2 cache follow the speed of the Krait
+	  CPUs on MSM8974. Say y here if you use CPU frequency scaling there.
+
 config ARM_QCOM_CPUFREQ_NVMEM
 	tristate "Qualcomm nvmem based CPUFreq"
 	depends on ARCH_QCOM || COMPILE_TEST
