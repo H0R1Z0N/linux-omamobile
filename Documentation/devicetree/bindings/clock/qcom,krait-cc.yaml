@@ -19,20 +19,24 @@ properties:
     const: 1
 
   clocks:
-    items:
-      - description: Parent clock phandle for hfpll0
-      - description: Parent clock phandle for hfpll1
-      - description: Parent clock phandle for acpu0_aux
-      - description: Parent clock phandle for acpu1_aux
-      - description: Parent clock phandle for qsb
+    minItems: 5
+    maxItems: 5
 
   clock-names:
-    items:
-      - const: hfpll0
-      - const: hfpll1
-      - const: acpu0_aux
-      - const: acpu1_aux
-      - const: qsb
+    oneOf:
+      - items:
+          - const: hfpll0
+          - const: hfpll1
+          - const: acpu0_aux
+          - const: acpu1_aux
+          - const: qsb
+      - description: MSM8974, one HFPLL for each CPU and one for the L2 cache
+        items:
+          - const: hfpll0
+          - const: hfpll1
+          - const: hfpll2
+          - const: hfpll3
+          - const: hfpll_l2
 
 required:
   - compatible
