@@ -500,10 +500,13 @@ void vfe_buf_done(struct vfe_device *vfe, int wm)
 		output->buf[0] = &output->scratch;
 
 	if (output->buf[index]) {
-		ops->vfe_wm_update(vfe, output->wm_idx[0],
-				   output->buf[index]->addr[0],
-				   line);
-		ops->reg_update(vfe, line->id);
+		/* While the VFE is being reset, vfe_recover_work() hands it over */
+		if (!vfe->recovering) {
+			ops->vfe_wm_update(vfe, output->wm_idx[0],
+					   output->buf[index]->addr[0],
+					   line);
+			ops->reg_update(vfe, line->id);
+		}
 	} else {
 		output->gen2.active_num--;
 	}
@@ -594,13 +597,17 @@ int vfe_enable_output_v2(struct vfe_line *line)
 	output->wait_reg_update = 0;
 	reinit_completion(&output->reg_update);
 
-	ops->vfe_wm_start(vfe, output->wm_idx[0], line);
+	/* While the VFE is being reset, vfe_recover_work() starts this line */
+	if (!vfe->recovering)
+		ops->vfe_wm_start(vfe, output->wm_idx[0], line);
 
 	for (i = 0; i < CAMSS_INIT_BUF_COUNT; i++) {
 		output->buf[i] = vfe_buf_get_pending(output);
 		if (!output->buf[i])
 			break;
 		output->gen2.active_num++;
+		if (vfe->recovering)
+			continue;
 		ops->vfe_wm_update(vfe, output->wm_idx[0],
 				   output->buf[i]->addr[0], line);
 		ops->reg_update(vfe, line->id);
@@ -637,9 +644,12 @@ int vfe_queue_buffer_v2(struct camss_video *vid,
 	if (output->state == VFE_OUTPUT_ON &&
 	    output->gen2.active_num < 2) {
 		output->buf[output->gen2.active_num++] = buf;
-		ops->vfe_wm_update(vfe, output->wm_idx[0],
-				   buf->addr[0], line);
-		ops->reg_update(vfe, line->id);
+		/* While the VFE is being reset, vfe_recover_work() hands it over */
+		if (!vfe->recovering) {
+			ops->vfe_wm_update(vfe, output->wm_idx[0],
+					   buf->addr[0], line);
+			ops->reg_update(vfe, line->id);
+		}
 	} else {
 		vfe_buf_add_pending(output, buf);
 	}
@@ -1202,6 +1212,10 @@ void vfe_put(struct vfe_device *vfe)
 		dev_err(vfe->camss->dev, "vfe power off on power_count == 0\n");
 		goto exit;
 	} else if (vfe->power_count == 1) {
+		/* It does nothing without a stream, but must be gone by now */
+		if (vfe->recover_work.func)
+			cancel_work_sync(&vfe->recover_work);
+
 		if (vfe->was_streaming) {
 			vfe->was_streaming = 0;
 			vfe->res->hw_ops->vfe_halt(vfe);
