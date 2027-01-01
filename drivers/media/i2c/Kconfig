@@ -959,6 +959,21 @@ config VIDEO_AK7375
 	  capability. This is designed for linear control of
 	  voice coil motors, controlled via I2C serial interface.
 
+config VIDEO_LC898219XI
+	tristate "LC898219XI lens voice coil support"
+	depends on I2C && VIDEO_DEV
+	select MEDIA_CONTROLLER
+	select VIDEO_V4L2_SUBDEV_API
+	select V4L2_ASYNC
+	select V4L2_CCI_I2C
+	help
+	  This is a driver for the onsemi LC898219XI camera lens voice coil
+	  driver. It holds the lens at the wanted position with a Hall
+	  sensor and is controlled over I2C.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called lc898219xi.
+
 config VIDEO_DW9714
 	tristate "DW9714 lens voice coil support"
 	depends on GPIOLIB
