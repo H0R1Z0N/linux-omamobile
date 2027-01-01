@@ -9,6 +9,7 @@
 #include <linux/completion.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/kernel.h>
 #include <linux/of.h>
 
@@ -101,7 +102,11 @@
 #define		RDI_CTRL_HALT_CMD		0
 #define			HALT_CMD_HALT_AT_FRAME_BOUNDARY		0
 #define			HALT_CMD_RESUME_AT_FRAME_BOUNDARY	1
+#define			HALT_CMD_HALT_IMMEDIATELY		2
 #define		RDI_CTRL_HALT_MODE		2
+#define CSID_RDI_STATUS(rdi)			((csid_is_lite(csid) ? 0x250 : 0x350)\
+						+ 0x100 * (rdi))
+#define		RDI_STATUS_HALTED		BIT(0)
 
 #define CSID_RDI_FRM_DROP_PATTERN(rdi)			((csid_is_lite(csid) ? 0x20C : 0x30C)\
 							+ 0x100 * (rdi))
@@ -339,6 +344,37 @@ static void csid_configure_stream(struct csid_device *csid, u8 enable)
 		}
 }
 
+static int csid_halt(struct csid_device *csid)
+{
+	int i, ret = 0;
+	u32 val;
+
+	for (i = 0; i < MSM_CSID_MAX_SRC_STREAMS; i++)
+		if (csid->phy.en_vc & BIT(i))
+			__csid_ctrl_rdi(csid, 0, i);
+
+	/* A long exposure makes long frames, so give them time */
+	for (i = 0; i < MSM_CSID_MAX_SRC_STREAMS; i++)
+		if (csid->phy.en_vc & BIT(i) &&
+		    readl_poll_timeout(csid->base + CSID_RDI_STATUS(i), val,
+				       val & RDI_STATUS_HALTED, 1000, 200000)) {
+			writel(HALT_CMD_HALT_IMMEDIATELY << RDI_CTRL_HALT_CMD,
+			       csid->base + CSID_RDI_CTRL(i));
+			ret = -ETIMEDOUT;
+		}
+
+	return ret;
+}
+
+static void csid_resume(struct csid_device *csid)
+{
+	int i;
+
+	for (i = 0; i < MSM_CSID_MAX_SRC_STREAMS; i++)
+		if (csid->phy.en_vc & BIT(i))
+			__csid_ctrl_rdi(csid, 1, i);
+}
+
 static int csid_configure_testgen_pattern(struct csid_device *csid, s32 val)
 {
 	if (val > 0 && val <= csid->testgen.nmodes)
@@ -424,6 +460,8 @@ static void csid_subdev_init(struct csid_device *csid)
 
 const struct csid_hw_ops csid_ops_gen2 = {
 	.configure_stream = csid_configure_stream,
+	.halt = csid_halt,
+	.resume = csid_resume,
 	.configure_testgen_pattern = csid_configure_testgen_pattern,
 	.hw_version = csid_hw_version,
 	.isr = csid_isr,

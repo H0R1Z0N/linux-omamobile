@@ -82,6 +82,20 @@ struct csid_hw_ops {
 	void (*configure_stream)(struct csid_device *csid, u8 enable);
 
 	/*
+	 * halt - Stop the enabled streams at a frame boundary (optional)
+	 * @csid: CSID device
+	 *
+	 * Return 0 on success, or -ETIMEDOUT if a stream had to be stopped at once
+	 */
+	int (*halt)(struct csid_device *csid);
+
+	/*
+	 * resume - Start the enabled streams again at the next frame boundary
+	 * @csid: CSID device
+	 */
+	void (*resume)(struct csid_device *csid);
+
+	/*
 	 * configure_testgen_pattern - Validates and configures output pattern mode
 	 * of test pattern generator
 	 * @csid: CSID device
