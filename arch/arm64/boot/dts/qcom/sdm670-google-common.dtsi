@@ -210,6 +210,41 @@
 		pinctrl-names = "default";
 	};
 
+	cam_rear_vana_ldo: cam-rear-vana-ldo-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_rear_vana_ldo";
+		gpios = <&tlmm 8 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
+	cam_rear_vdig_ldo: cam-rear-vdig-ldo-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_rear_vdig_ldo";
+		regulator-min-microvolt = <1352000>;
+		regulator-max-microvolt = <1352000>;
+		regulator-enable-ramp-delay = <233>;
+
+		gpios = <&pm660l_gpios 3 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_rear_ldo_pin>;
+	};
+
+	cam_rear_vcc_vdd: cam-rear-vcc-vdd-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_rear_vcc_vdd";
+		regulator-min-microvolt = <2850000>;
+		regulator-max-microvolt = <2850000>;
+		regulator-enable-ramp-delay = <100>;
+
+		gpios = <&pm660l_gpios 2 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_rear_rcm_pin>;
+	};
+
 	cam_vio_ldo: cam-vio-ldo-regulator {
 		compatible = "regulator-fixed";
 		regulator-name = "cam_vio_ldo";
@@ -486,6 +521,13 @@
 	status = "okay";
 };
 
+&camss_port0 {
+	camss_endpoint0: endpoint {
+		data-lanes = <0 1 2 3>;
+		remote-endpoint = <&cam_rear_endpoint>;
+	};
+};
+
 &camss_port1 {
 	camss_endpoint1: endpoint {
 		data-lanes = <0 1 2 3>;
@@ -494,11 +536,53 @@
 };
 
 &cci {
-	pinctrl-0 = <&cci1_default>;
-	pinctrl-1 = <&cci1_sleep>;
+	pinctrl-0 = <&cci0_default &cci1_default>;
+	pinctrl-1 = <&cci0_sleep &cci1_sleep>;
 	pinctrl-names = "default", "sleep";
 
 	status = "okay";
+};
+
+&cci_i2c0 {
+	rear_cam: camera@1a {
+		compatible = "sony,imx363";
+		reg = <0x1a>;
+
+		clocks = <&camcc CAM_CC_MCLK0_CLK>;
+
+		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clock-rates = <24000000>;
+
+		reset-gpios = <&tlmm 127 GPIO_ACTIVE_LOW>;
+
+		vana-supply = <&cam_rear_vana_ldo>;
+		vdig-supply = <&cam_rear_vdig_ldo>;
+		vif-supply = <&cam_vio_ldo>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_rear_default &cam_mclk0_default>;
+
+		rotation = <90>;
+		orientation = <1>;
+
+		lens-focus = <&rear_cam_actuator>;
+
+		port {
+			cam_rear_endpoint: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <669000000>;
+				remote-endpoint = <&camss_endpoint0>;
+			};
+		};
+	};
+
+	rear_cam_actuator: actuator@72 {
+		compatible = "onnn,lc898219xi";
+		reg = <0x72>;
+		vdd-supply = <&cam_rear_vcc_vdd>;
+		vana-supply = <&cam_rear_vana_ldo>;
+		vio-supply = <&cam_vio_ldo>;
+	};
 };
 
 &cci_i2c1 {
@@ -691,6 +775,19 @@
 		input-enable;
 		bias-pull-up;
 	};
+
+	cam_rear_rcm_pin: cam-rear-actuator-state {
+		pins = "gpio2";
+		function = "normal";
+		power-source = <0>;
+		output-low;
+	};
+
+	cam_rear_ldo_pin: cam-rear-state {
+		pins = "gpio3";
+		function = "normal";
+		power-source = <PM8941_GPIO_VPH>;
+	};
 };
 
 &pon_pwrkey {
@@ -772,6 +869,15 @@
 			drive-strength = <2>;
 			bias-disable;
 			output-low;
+		};
+	};
+
+	cam_rear_default: cam-rear-default-state {
+		reset-pins {
+			pins = "gpio127";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
 		};
 	};
 };
