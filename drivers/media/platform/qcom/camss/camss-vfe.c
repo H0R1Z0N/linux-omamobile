@@ -9,6 +9,7 @@
  */
 #include <linux/clk.h>
 #include <linux/completion.h>
+#include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/iommu.h>
 #include <linux/mutex.h>
@@ -491,6 +492,13 @@ void vfe_buf_done(struct vfe_device *vfe, int wm)
 
 	output->buf[index] = vfe_buf_get_pending(output);
 
+	/*
+	 * Never let the write master run out of buffers, it does not always
+	 * start again. Without another buffer, drop frames into our own.
+	 */
+	if (!output->buf[0] && output->scratch_cookie)
+		output->buf[0] = &output->scratch;
+
 	if (output->buf[index]) {
 		ops->vfe_wm_update(vfe, output->wm_idx[0],
 				   output->buf[index]->addr[0],
@@ -502,12 +510,44 @@ void vfe_buf_done(struct vfe_device *vfe, int wm)
 
 	spin_unlock_irqrestore(&vfe->output_lock, flags);
 
-	vb2_buffer_done(&ready_buf->vb.vb2_buf, VB2_BUF_STATE_DONE);
+	if (ready_buf != &output->scratch)
+		vb2_buffer_done(&ready_buf->vb.vb2_buf, VB2_BUF_STATE_DONE);
 
 	return;
 
 out_unlock:
 	spin_unlock_irqrestore(&vfe->output_lock, flags);
+}
+
+/* Without it, streaming works as long as the application is never late */
+static void vfe_alloc_scratch(struct vfe_line *line)
+{
+	struct device *dev = to_vfe(line)->camss->dev;
+	struct vfe_output *output = &line->output;
+	dma_addr_t addr;
+
+	output->scratch_size =
+		PAGE_ALIGN(line->video_out.active_fmt.fmt.pix_mp.plane_fmt[0].sizeimage);
+	output->scratch_cookie = dma_alloc_attrs(dev, output->scratch_size, &addr, GFP_KERNEL,
+						 DMA_ATTR_NO_KERNEL_MAPPING | DMA_ATTR_NO_WARN);
+	if (!output->scratch_cookie) {
+		dev_warn(dev, "No memory for a scratch buffer\n");
+		return;
+	}
+
+	output->scratch.addr[0] = addr;
+}
+
+static void vfe_free_scratch(struct vfe_line *line)
+{
+	struct vfe_output *output = &line->output;
+
+	if (!output->scratch_cookie)
+		return;
+
+	dma_free_attrs(to_vfe(line)->camss->dev, output->scratch_size, output->scratch_cookie,
+		       output->scratch.addr[0], DMA_ATTR_NO_KERNEL_MAPPING);
+	output->scratch_cookie = NULL;
 }
 
 int vfe_enable_output_v2(struct vfe_line *line)
@@ -519,6 +559,8 @@ int vfe_enable_output_v2(struct vfe_line *line)
 	unsigned long flags;
 	unsigned int frame_skip = 0;
 	unsigned int i;
+
+	vfe_alloc_scratch(line);
 
 	sensor_pad = camss_find_sensor_pad(&line->subdev.entity);
 	if (sensor_pad) {
@@ -540,6 +582,7 @@ int vfe_enable_output_v2(struct vfe_line *line)
 			"Output is not in reserved state %d\n",
 			output->state);
 		spin_unlock_irqrestore(&vfe->output_lock, flags);
+		vfe_free_scratch(line);
 		return -EINVAL;
 	}
 
@@ -1198,10 +1241,10 @@ int vfe_flush_buffers(struct camss_video *vid,
 
 	vfe_buf_flush_pending(output, state);
 
-	if (output->buf[0]) {
+	/* The scratch buffer is not one of vb2 */
+	if (output->buf[0] && output->buf[0] != &output->scratch)
 		vb2_buffer_done(&output->buf[0]->vb.vb2_buf, state);
-		output->buf[0] = NULL;
-	}
+	output->buf[0] = NULL;
 
 	if (output->buf[1]) {
 		vb2_buffer_done(&output->buf[1]->vb.vb2_buf, state);
@@ -1214,6 +1257,12 @@ int vfe_flush_buffers(struct camss_video *vid,
 	}
 
 	spin_unlock_irqrestore(&vfe->output_lock, flags);
+
+	/*
+	 * Like the buffers of vb2, not before the sensor has stopped: a write
+	 * master may still finish its frame after vfe_disable().
+	 */
+	vfe_free_scratch(line);
 
 	return 0;
 }

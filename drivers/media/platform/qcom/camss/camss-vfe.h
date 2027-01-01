@@ -62,6 +62,9 @@ struct vfe_output {
 
 	struct camss_buffer *buf[2];
 	struct camss_buffer *last_buffer;
+	struct camss_buffer scratch;
+	void *scratch_cookie;
+	size_t scratch_size;
 	struct list_head pending_bufs;
 
 	unsigned int drop_update_idx;
