@@ -850,10 +850,7 @@ static int pmi8994_fg_notifier_call(struct notifier_block *nb, unsigned long val
 
 	if (psy == chip->chg_psy) {
 		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_STATUS, &propval);
-		if (ret)
-			chip->status = POWER_SUPPLY_STATUS_UNKNOWN;
-
-		chip->status = propval.intval;
+		chip->status = ret ? POWER_SUPPLY_STATUS_UNKNOWN : propval.intval;
 
 		power_supply_changed(chip->batt_psy);
 
@@ -906,6 +903,13 @@ static void pmi8994_fg_cleanup(void *data)
 	disable_delayed_work_sync(&chip->sram_release_access_work);
 	disable_delayed_work_sync(&chip->status_changed_work);
 	destroy_workqueue(chip->sram_wq);
+}
+
+static void pmi8994_fg_unreg_notifier(void *data)
+{
+	struct pmi8994_fg_chip *chip = data;
+
+	power_supply_unreg_notifier(&chip->nb);
 }
 
 static int pmi8994_fg_probe(struct platform_device *pdev)
@@ -1089,6 +1093,11 @@ static int pmi8994_fg_probe(struct platform_device *pdev)
 				"Failed to register notifier: %d\n", ret);
 			return ret;
 		}
+
+		ret = devm_add_action_or_reset(chip->dev,
+					       pmi8994_fg_unreg_notifier, chip);
+		if (ret)
+			return ret;
 	}
 
 	return 0;
