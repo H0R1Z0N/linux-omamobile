@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/cpufreq/qcom,msm8974-krait-l2-scale.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Krait L2 cache clock scaling on MSM8974
+
+maintainers:
+  - H0R1Z0N <5923207+H0R1Z0N@users.noreply.github.com>
+
+description:
+  The four Krait CPUs of MSM8974 share one L2 cache with its own clock,
+  which has to follow the speed of the CPUs. Each L2 speed needs a minimum
+  corner of the VDD_CX supply.
+
+properties:
+  compatible:
+    const: qcom,msm8974-krait-l2-scale
+
+  clocks:
+    items:
+      - description: L2 cache clock
+
+  power-domains:
+    items:
+      - description: VDD_CX
+
+required:
+  - compatible
+  - clocks
+  - power-domains
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/power/qcom-rpmpd.h>
+
+    l2-scale {
+        compatible = "qcom,msm8974-krait-l2-scale";
+        clocks = <&kraitcc 4>;
+        power-domains = <&rpmpd MSM8974_VDDCX_AO>;
+    };
