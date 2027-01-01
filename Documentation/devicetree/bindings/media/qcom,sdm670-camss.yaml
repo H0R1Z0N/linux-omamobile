@@ -89,6 +89,11 @@ properties:
       - const: ife1
       - const: top
 
+  refgen-supply:
+    description:
+      Reference generator (REFGEN) block, provides the bias of the CSIPHYs.
+      Shared with the DSI PHYs.
+
   vdda-phy-supply:
     description:
       0.88V supply to CSIPHY IP blocks.
