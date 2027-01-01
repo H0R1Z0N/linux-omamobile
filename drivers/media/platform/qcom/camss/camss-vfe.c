@@ -467,6 +467,13 @@ void vfe_buf_done(struct vfe_device *vfe, int wm)
 	line = &vfe->line[vfe->wm_output_map[wm]];
 	output = &line->output;
 
+	/*
+	 * A late interrupt after vfe_disable_output(): programming a buffer
+	 * now would turn the stopped write master on again.
+	 */
+	if (output->gen2.active_num <= 0)
+		goto out_unlock;
+
 	ready_buf = output->buf[0];
 	if (!ready_buf) {
 		dev_err_ratelimited(vfe->camss->dev,
@@ -835,6 +842,9 @@ int vfe_disable(struct vfe_line *line)
 	int ret = 0;
 
 	vfe_disable_output(line);
+
+	/* Wait for an interrupt handler that is still running */
+	synchronize_irq(vfe->irq);
 
 	vfe_put_output(line);
 
