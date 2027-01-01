@@ -28,6 +28,16 @@
 		mmc1 = &sdhc_2;
 	};
 
+	battery: battery {
+		compatible = "simple-battery";
+
+		charge-full-design-microamp-hours = <2900000>;
+		charge-term-current-microamp = <100000>;
+		constant-charge-current-max-microamp = <1000000>;
+		voltage-min-design-microvolt = <3400000>;
+		voltage-max-design-microvolt = <4380000>;
+	};
+
 	chosen {
 		#address-cells = <2>;
 		#size-cells = <2>;
@@ -138,7 +148,16 @@
 	};
 };
 
-&pmi8950_usbin {
+&pmi8950_fg {
+	monitored-battery = <&battery>;
+	power-supplies = <&pmi8950_smbcharger>;
+
+	status = "okay";
+};
+
+&pmi8950_smbcharger {
+	monitored-battery = <&battery>;
+
 	status = "okay";
 };
 
@@ -335,7 +354,7 @@
 &usb {
 	/* no ID GPIO: the charger detects OTG adapters */
 	dr_mode = "peripheral";
-	extcon = <&pmi8950_usbin>;
+	extcon = <&pmi8950_smbcharger>;
 
 	status = "okay";
 };
