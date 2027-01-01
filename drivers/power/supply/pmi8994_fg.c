@@ -653,17 +653,20 @@ static int pmi8994_fg_get_property(struct power_supply *psy,
 				val->intval = POWER_SUPPLY_STATUS_UNKNOWN;
 				break;
 			}
-			if (temp < 0)
+			if (temp > 0)
 				val->intval = POWER_SUPPLY_STATUS_CHARGING;
-			else if (temp > 0)
+			else if (temp < 0)
 				val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
 			else
 				val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
 		}
 		break;
 	case POWER_SUPPLY_PROP_HEALTH:
-		/* Get property from charger */
-		ret = power_supply_get_property(chip->chg_psy, psp, val);
+		/* Get property from charger if available */
+		if (chip->chg_psy)
+			ret = power_supply_get_property(chip->chg_psy, psp, val);
+		else
+			val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
 		break;
 	case POWER_SUPPLY_PROP_TECHNOLOGY:
 		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
