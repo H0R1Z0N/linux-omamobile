@@ -13,6 +13,7 @@ maintainers:
 properties:
   compatible:
     enum:
+      - qcom,pmi8950-smbchg
       - qcom,pmi8994-smbchg
       - qcom,pmi8996-smbchg
 
@@ -99,7 +100,8 @@ properties:
       - const: otst3
 
   otg-vbus:
-    type: object
+    $ref: /schemas/regulator/regulator.yaml#
+    unevaluatedProperties: false
 
     description:
       OTG regulator subnode.

@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: (GPL-2.0-only or BSD-3-Clause)
 %YAML 1.2
 ---
-$id: http://devicetree.org/schemas/power/supply/qcom,fg.yaml#
+$id: http://devicetree.org/schemas/power/supply/qcom,pmi8994-fg.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Qualcomm PMI8996 PMIC Fuel Gauge
+title: Qualcomm PMI8994 PMIC Fuel Gauge
 
 maintainers:
   - Barnabas Czeman <barnabas.czeman@mainlining.org>
 
 properties:
   compatible:
-    enum:
-      - qcom,pmi8994-fg
-      - qcom,pmi8996-fg
+    oneOf:
+      - enum:
+          - qcom,pmi8994-fg
+          - qcom,pmi8996-fg
+      - items:
+          - const: qcom,pmi8950-fg
+          - const: qcom,pmi8996-fg
 
   reg:
     maxItems: 1
@@ -44,7 +48,10 @@ required:
   - interrupts
   - interrupt-names
 
-additionalProperties: false
+allOf:
+  - $ref: power-supply.yaml#
+
+unevaluatedProperties: false
 
 examples:
   - |
