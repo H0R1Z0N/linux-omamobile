@@ -444,7 +444,7 @@ static int smbchg_usb_aicl_enable(struct smbchg_chip *chip)
 	if (ret) {
 		dev_err(chip->dev, "Failed to set high current mode: %pe\n",
 			ERR_PTR(ret));
-		return IRQ_NONE;
+		return ret;
 	}
 
 	/*
@@ -694,6 +694,12 @@ static bool smbchg_otg_is_present(struct smbchg_chip *chip)
 
 	if (chip->data->smbchg_lite) {
 		ret = regmap_read(chip->regmap, chip->base + SMBCHG_OTG_RT_STS, &value);
+		if (ret) {
+			dev_err(chip->dev, "Failed to read OTG status: %pe\n",
+				ERR_PTR(ret));
+			return false;
+		}
+
 		dev_vdbg(chip->dev, "0x%04x read on RT_STS\n", value);
 		return !!(value & BIT(2));
 	}
@@ -1129,14 +1135,13 @@ static irqreturn_t smbchg_handle_aicl_done(int irq, void *data)
 {
 	struct smbchg_chip *chip = data;
 	int ilim;
-	int ret;
 
 	dev_dbg(chip->dev, "AICL done");
 
 	ilim = smbchg_usb_get_ilim(chip);
 	if (ilim < 0)
 		dev_warn(chip->dev, "Failed to read AICL result: %pe\n",
-			 ERR_PTR(ret));
+			 ERR_PTR(ilim));
 	else
 		dev_dbg(chip->dev, "AICL result: %uuA", ilim);
 
@@ -1717,7 +1722,7 @@ static int smbchg_probe(struct platform_device *pdev)
 						smbchg_irqs[i].name, chip);
 		if (ret) {
 			dev_err(chip->dev, "failed to request %s IRQ: %pe\n",
-				smbchg_irqs[i].name, ERR_PTR(irq));
+				smbchg_irqs[i].name, ERR_PTR(ret));
 			return ret;
 		}
 	}
