@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/qcom,q6voice.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Qualcomm Audio DSP Voice Call Services
+
+maintainers:
+  - H0R1Z0N <5923207+H0R1Z0N@users.noreply.github.com>
+
+description:
+  The sound of a phone call goes between the modem and the audio ports inside
+  the DSP. Three of its services set that up. The Multimode Voice Manager (MVM)
+  controls the call, the Core Voice Stream (CVS) is the side of the modem, and
+  the Core Voice Processor (CVP) is the side of the audio ports.
+
+allOf:
+  - $ref: /schemas/soc/qcom/qcom,apr-services.yaml#
+  - if:
+      properties:
+        compatible:
+          enum:
+            - qcom,q6cvp
+            - qcom,q6cvs
+    then:
+      properties:
+        dais: false
+
+properties:
+  compatible:
+    enum:
+      - qcom,q6cvp
+      - qcom,q6cvs
+      - qcom,q6mvm
+
+  dais:
+    type: object
+    additionalProperties: false
+    description: The voice calls as DAIs of the sound card
+
+    properties:
+      compatible:
+        const: qcom,q6voice-dais
+
+      '#address-cells':
+        const: 1
+
+      '#size-cells':
+        const: 0
+
+      '#sound-dai-cells':
+        const: 1
+
+      qcom,cvd-v2.3:
+        type: boolean
+        description:
+          The DSP has version 2.3 of the core voice driver, which needs other
+          commands to set up a call.
+
+    patternProperties:
+      '^dai@[0-9a-f]+$':
+        type: object
+        additionalProperties: false
+        description: A voice call DAI
+
+        properties:
+          reg:
+            maxItems: 1
+            description: One of the values in dt-bindings/sound/qcom,q6voice.h
+
+        required:
+          - reg
+
+    required:
+      - compatible
+      - '#address-cells'
+      - '#size-cells'
+      - '#sound-dai-cells'
+
+required:
+  - compatible
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/soc/qcom,apr.h>
+
+    apr {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        service@9 {
+            compatible = "qcom,q6mvm";
+            reg = <APR_SVC_ADSP_MVM>;
+
+            dais {
+                compatible = "qcom,q6voice-dais";
+                #address-cells = <1>;
+                #size-cells = <0>;
+                #sound-dai-cells = <1>;
+            };
+        };
+
+        service@a {
+            compatible = "qcom,q6cvs";
+            reg = <APR_SVC_ADSP_CVS>;
+        };
+
+        service@b {
+            compatible = "qcom,q6cvp";
+            reg = <APR_SVC_ADSP_CVP>;
+        };
+    };
