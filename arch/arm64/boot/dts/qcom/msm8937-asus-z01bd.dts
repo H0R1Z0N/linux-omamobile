@@ -15,6 +15,9 @@
 #include "pm8937.dtsi"
 #include "pmi8950.dtsi"
 
+/* placed at the stock address below: TrustZone refuses other ones */
+/delete-node/ &adsp_mem;
+
 / {
 	model = "Asus ZenFone 3 Laser (ZC551KL)";
 	compatible = "asus,z01bd", "qcom,msm8937";
@@ -80,6 +83,11 @@
 			no-map;
 		};
 
+		adsp_mem: adsp@8b800000 {
+			reg = <0x0 0x8b800000 0x0 0x1100000>;
+			no-map;
+		};
+
 		/* log region of the stock boot chain */
 		reserved@8fe00000 {
 			reg = <0x0 0x8fe00000 0x0 0x100000>;
@@ -102,6 +110,12 @@
 	};
 };
 
+&lpass {
+	firmware-name = "qcom/msm8937/asus/z01bd/adsp.mdt";
+
+	status = "okay";
+};
+
 &blsp1_i2c3 {
 	status = "okay";
 
@@ -120,6 +134,35 @@
 		touchscreen-size-x = <1080>;
 		touchscreen-size-y = <1920>;
 	};
+};
+
+&blsp2_i2c2 {
+	clock-frequency = <400000>;
+
+	status = "okay";
+
+	speaker_codec: audio-codec@34 {
+		compatible = "nxp,tfa9895";
+		reg = <0x34>;
+		vddd-supply = <&pm8937_l5>;
+		sound-name-prefix = "Speaker";
+		#sound-dai-cells = <0>;
+	};
+};
+
+&lpass_codec {
+	status = "okay";
+};
+
+&pm8937_codec {
+	vdd-cdc-io-supply = <&pm8937_l5>;
+	vdd-cdc-tx-rx-cx-supply = <&pm8937_s4>;
+	vdd-micbias-supply = <&pm8937_l13>;
+
+	qcom,gnd-jack-type-normally-open;
+	qcom,hphl-jack-type-normally-open;
+
+	status = "okay";
 };
 
 &pm8937_resin {
@@ -151,6 +194,13 @@
 	qcom,switching-freq = <800>;
 
 	status = "okay";
+};
+
+&q6afedai {
+	dai@22 {
+		reg = <QUATERNARY_MI2S_RX>;
+		qcom,sd-lines = <1>;
+	};
 };
 
 &rpm_requests {
@@ -306,6 +356,85 @@
 	clock-frequency = <32768>;
 };
 
+&sound {
+	model = "asus-z01bd";
+	pinctrl-0 = <&cdc_pdm_lines_default &sec_mi2s_default>;
+	pinctrl-1 = <&cdc_pdm_lines_sleep &sec_mi2s_sleep>;
+	pinctrl-names = "default", "sleep";
+	audio-routing =
+		"AMIC1", "MIC BIAS Internal1",
+		"AMIC2", "MIC BIAS External2",
+		"AMIC3", "MIC BIAS Internal3",
+		"MM_DL1", "MultiMedia1 Playback",
+		"MultiMedia2 Capture", "MM_UL2";
+
+	status = "okay";
+
+	mm1-dai-link {
+		link-name = "MultiMedia1";
+
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
+		};
+	};
+
+	mm2-dai-link {
+		link-name = "MultiMedia2";
+
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+		};
+	};
+
+	primary-mi2s-dai-link {
+		link-name = "Primary MI2S";
+
+		cpu {
+			sound-dai = <&q6afedai PRIMARY_MI2S_RX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&lpass_codec 0>, <&pm8937_codec 0>;
+		};
+	};
+
+	quaternary-mi2s-dai-link {
+		link-name = "Quaternary MI2S";
+
+		cpu {
+			sound-dai = <&q6afedai QUATERNARY_MI2S_RX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&speaker_codec>;
+		};
+	};
+
+	tertiary-mi2s-dai-link {
+		link-name = "Tertiary MI2S";
+
+		cpu {
+			sound-dai = <&q6afedai TERTIARY_MI2S_TX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&lpass_codec 1>, <&pm8937_codec 1>;
+		};
+	};
+};
+
 &tlmm {
 	/* 16-19: the fingerprint reader's SPI bus, owned by TrustZone */
 	gpio-reserved-ranges = <0 4>, <16 4>;
@@ -322,6 +451,21 @@
 		function = "gpio";
 		drive-strength = <2>;
 		bias-disable;
+	};
+
+	/* the quaternary MI2S port comes out on the sec_mi2s pins */
+	sec_mi2s_default: sec-mi2s-default-state {
+		pins = "gpio12", "gpio13", "gpio94", "gpio95";
+		function = "sec_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	sec_mi2s_sleep: sec-mi2s-sleep-state {
+		pins = "gpio12", "gpio13", "gpio94", "gpio95";
+		function = "sec_mi2s";
+		drive-strength = <2>;
+		bias-pull-down;
 	};
 
 	tsp_int_rst_default: tsp-int-rst-default-state {
