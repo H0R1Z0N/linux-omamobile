@@ -46,6 +46,10 @@ properties:
   realtek,dmic-init-delay-ms:
     description: Set the DMIC initial delay (ms) to wait it ready for I2C.
 
+  spi-cpha: true
+
+  spi-cpol: true
+
   spi-max-frequency: true
 
   wakeup-source:
