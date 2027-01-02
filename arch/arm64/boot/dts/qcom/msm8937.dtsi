@@ -876,6 +876,21 @@
 				bias-pull-down;
 			};
 
+			cdc_pdm_lines_default: cdc-pdm-lines-default-state {
+				pins = "gpio69", "gpio70", "gpio71", "gpio72",
+				       "gpio73", "gpio74";
+				function = "cdc_pdm0";
+				drive-strength = <8>;
+			};
+
+			cdc_pdm_lines_sleep: cdc-pdm-lines-sleep-state {
+				pins = "gpio69", "gpio70", "gpio71", "gpio72",
+				       "gpio73", "gpio74";
+				function = "cdc_pdm0";
+				drive-strength = <2>;
+				bias-disable;
+			};
+
 			sdc1_default: sdc1-default-state {
 				clk-pins {
 					pins = "sdc1_clk";
