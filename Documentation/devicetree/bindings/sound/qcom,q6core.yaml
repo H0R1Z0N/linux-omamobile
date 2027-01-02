@@ -18,6 +18,12 @@ properties:
     enum:
       - qcom,q6core
 
+  qcom,acdb-name:
+    $ref: /schemas/types.yaml#/definitions/string
+    description:
+      File name of the global audio calibration database. The DSP gets the
+      custom topologies for voice calls from it.
+
 required:
   - compatible
 
