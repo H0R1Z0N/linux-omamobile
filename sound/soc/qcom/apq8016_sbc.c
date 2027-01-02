@@ -15,10 +15,12 @@
 #include <sound/jack.h>
 #include <sound/soc.h>
 #include <uapi/linux/input-event-codes.h>
+#include <dt-bindings/soc/qcom,apr.h>
 #include <dt-bindings/sound/apq8016-lpass.h>
 #include <dt-bindings/sound/qcom,q6afe.h>
 #include "common.h"
 #include "qdsp6/q6afe.h"
+#include "qdsp6/q6core.h"
 
 #define MI2S_COUNT  (MI2S_QUATERNARY + 1)
 
@@ -44,6 +46,9 @@ struct apq8016_sbc_data {
 #define SPKR_CTL_TLMM_WS_EN_SEL_SEC	BIT(18)
 #define DEFAULT_MCLK_RATE		9600000
 #define MI2S_BCLK_RATE			1536000
+
+/* AVS core service API version reported by ADSP firmware 2.6 */
+#define ADSP_CORE_API_VERSION_2_6	0x00040000
 
 static struct snd_soc_jack_pin apq8016_sbc_jack_pins[] = {
 	{
@@ -190,6 +195,34 @@ static int msm8916_qdsp6_dai_init(struct snd_soc_pcm_runtime *rtd)
 	return apq8016_dai_init(rtd, qdsp6_dai_get_lpass_id(cpu_dai));
 }
 
+/*
+ * ADSP firmware 2.6 sets the bit clock of a port with a port parameter. Later
+ * versions accept that parameter without starting the clock: there, each bit
+ * clock has its own ID.
+ */
+static int qdsp6_get_bit_clk_id(int mi2s)
+{
+	struct q6core_svc_api_info info = {};
+
+	if (!IS_ENABLED(CONFIG_SND_SOC_QDSP6_CORE) ||
+	    q6core_get_svc_api_info(APR_SVC_ADSP_CORE, &info) ||
+	    info.api_version <= ADSP_CORE_API_VERSION_2_6)
+		return LPAIF_BIT_CLK;
+
+	switch (mi2s) {
+	case MI2S_PRIMARY:
+		return Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT;
+	case MI2S_SECONDARY:
+		return Q6AFE_LPASS_CLK_ID_SEC_MI2S_IBIT;
+	case MI2S_TERTIARY:
+		return Q6AFE_LPASS_CLK_ID_TER_MI2S_IBIT;
+	case MI2S_QUATERNARY:
+		return Q6AFE_LPASS_CLK_ID_QUAD_MI2S_IBIT;
+	default:
+		return LPAIF_BIT_CLK;
+	}
+}
+
 static int msm8916_qdsp6_startup(struct snd_pcm_substream *substream)
 {
 	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
@@ -205,7 +238,8 @@ static int msm8916_qdsp6_startup(struct snd_pcm_substream *substream)
 	if (++data->mi2s_clk_count[mi2s] > 1)
 		return 0;
 
-	ret = snd_soc_dai_set_sysclk(cpu_dai, LPAIF_BIT_CLK, MI2S_BCLK_RATE, 0);
+	ret = snd_soc_dai_set_sysclk(cpu_dai, qdsp6_get_bit_clk_id(mi2s),
+				     MI2S_BCLK_RATE, 0);
 	if (ret)
 		dev_err(card->dev, "Failed to enable LPAIF bit clk: %d\n", ret);
 	return ret;
@@ -226,7 +260,7 @@ static void msm8916_qdsp6_shutdown(struct snd_pcm_substream *substream)
 	if (--data->mi2s_clk_count[mi2s] > 0)
 		return;
 
-	ret = snd_soc_dai_set_sysclk(cpu_dai, LPAIF_BIT_CLK, 0, 0);
+	ret = snd_soc_dai_set_sysclk(cpu_dai, qdsp6_get_bit_clk_id(mi2s), 0, 0);
 	if (ret)
 		dev_err(card->dev, "Failed to disable LPAIF bit clk: %d\n", ret);
 }
