@@ -9,7 +9,9 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/power/qcom-rpmpd.h>
 #include <dt-bindings/soc/qcom,apr.h>
+#include <dt-bindings/sound/qcom,q6afe.h>
 #include <dt-bindings/sound/qcom,q6asm.h>
+#include <dt-bindings/sound/qcom,q6dsp-lpass-ports.h>
 #include <dt-bindings/thermal/thermal.h>
 
 / {
@@ -1843,6 +1845,30 @@
 			};
 		};
 
+		sound: sound@c051000 {
+			compatible = "qcom,msm8916-qdsp6-sndcard";
+			reg = <0x0c051000 0x4>,
+			      <0x0c051004 0x4>;
+			reg-names = "mic-iomux",
+				    "spkr-iomux";
+			status = "disabled";
+		};
+
+		lpass_codec: audio-codec@c0f0000 {
+			compatible = "qcom,msm8916-wcd-digital-codec";
+			reg = <0x0c0f0000 0x400>;
+			#sound-dai-cells = <1>;
+
+			clocks = <&xo_board>,
+				 <&q6afecc LPASS_CLK_ID_INTERNAL_DIGITAL_CODEC_CORE
+					   LPASS_CLK_ATTRIBUTE_COUPLE_NO>;
+			clock-names = "ahbix-clk", "mclk";
+			assigned-clocks = <&q6afecc LPASS_CLK_ID_INTERNAL_DIGITAL_CODEC_CORE
+						    LPASS_CLK_ATTRIBUTE_COUPLE_NO>;
+			assigned-clock-rates = <9600000>;
+			status = "disabled";
+		};
+
 		lpass: remoteproc@c200000 {
 			compatible = "qcom,msm8937-adsp-pil", "qcom,msm8953-adsp-pil";
 			reg = <0x0c200000 0x4040>;
@@ -1900,6 +1926,21 @@
 							#address-cells = <1>;
 							#size-cells = <0>;
 							#sound-dai-cells = <1>;
+
+							dai@16 {
+								reg = <PRIMARY_MI2S_RX>;
+								qcom,sd-lines = <0 1>;
+							};
+
+							dai@20 {
+								reg = <TERTIARY_MI2S_TX>;
+								qcom,sd-lines = <0 1>;
+							};
+
+							dai@127 {
+								reg = <QUINARY_MI2S_RX>;
+								qcom,sd-lines = <0>;
+							};
 						};
 
 						q6afecc: clock-controller {
